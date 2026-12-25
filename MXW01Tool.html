@@ -318,7 +318,8 @@ function setStatus(msg) {
 
 function updateButtons() {
   const connected = Boolean(bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
-  const blockedByError = printerHealth.paperOut || printerHealth.overtemp || printerHealth.coverOpen;
+  // Only block buttons if overheated; allow user to still attempt print if paper sensor misreports
+  const blockedByError = printerHealth.overtemp;
 
   connectBtn.textContent = connected ? "Disconnect" : "Connect Printer";
   connectBtn.className = connected ? "red" : "green";
@@ -439,11 +440,12 @@ function applyFaultState(paperOut, overtemp, lowBattery, coverOpen, customErrorM
 
 /**
  * MXW01 Notification Parser:
- * In standard MXW01 0xA1 status frames (e.g. payload = [01, 00, TEMP, BAT, ...]):
- *  - payload[0] = 0x01 simply means "Online / Standby Ready" (NOT an error!).
- *  - payload[0] = 0x04 means No Paper, 0x05 means Overheated, 0x06 means Low Battery, 0x07 means Cover Open.
- *  - On firmware that uses separate boolean error flags at payload[6] (paper_out) and payload[7] (overheat),
- *    0x00 = OK and 0x01 = Fault.
+ * On MXW01 firmware, the 0xA1 status payload has:
+ *   payload[0]: Printer state (0x00 = Standby Ready, 0x01 = Printing, 0x04 = Paper Out, 0x05 = Overheated, 0x06 = Low Battery, 0x07 = Cover Open)
+ *   payload[1]: Sub-status / paper sensor polarity (on many MXW01 revisions, payload[6] = 0x01 means PAPER PRESENT, 0x00 means NO PAPER!)
+ *   payload[2] / payload[3]: Temperature (°C) & Battery (%)
+ * Look ONLY at payload[0] for explicit fault enum codes (4, 5, 6, 7) and 0xA9/0xAA rejection frames so normal
+ * "paper present = 1" flags never trigger a false "Out of Paper" warning!
  */
 function parseStatusFrame(bytes) {
   const hexStr = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
@@ -503,64 +505,39 @@ function parseStatusFrame(bytes) {
   }
 
   // 2. Extract Temperature (°C) if firmware reports a thermistor byte in 15..95°C
-  let tempIdx = -1;
   let temp = null;
   for (let i = 0; i < payload.length; i++) {
     if (i === batIdx || i === 0) continue;
     if (payload[i] >= 15 && payload[i] <= 95) {
       temp = payload[i];
-      tempIdx = i;
       break;
     }
   }
   printerHealth.temperature = temp;
 
-  // 3. Detect Faults strictly from actual MXW01 fault indicators:
-  // Note: payload[0] === 0x01 or 0x00 is normal Standby/Ready — NEVER treat 0x01 as an error!
+  // 3. Detect Faults strictly from MXW01 primary status byte payload[0]:
+  //    0x00 / 0x01 / 0x02 / 0x03 = Normal (Standby / Printing / Feeding)
+  //    0x04 = Out of Paper
+  //    0x05 = Overheated
+  //    0x06 = Low Battery
+  //    0x07 = Cover Open
   let paperOut = false;
   let overtemp = false;
   let lowBattery = false;
   let coverOpen = false;
 
-  const b0 = payload[0] ?? 0;
-  const b1 = payload[1] ?? 0;
+  const stateByte = payload[0] ?? 0;
+  if (stateByte === 4) paperOut = true;
+  else if (stateByte === 5) overtemp = true;
+  else if (stateByte === 6) lowBattery = true;
+  else if (stateByte === 7) coverOpen = true;
 
-  // Explicit state enum codes (4 = No Paper, 5 = Overheated, 6 = Low Battery, 7 = Cover Open)
-  for (const sb of [b0, b1]) {
-    if (sb === 4) paperOut = true;
-    else if (sb === 5) overtemp = true;
-    else if (sb === 6) lowBattery = true;
-    else if (sb === 7) coverOpen = true;
-  }
-
-  // Extended MXW01 status bytes at payload[6..8] (when payload length >= 7):
-  // payload[6] = Paper out flag (1 = Out of paper, 0 = Paper present)
-  // payload[7] = Overheat flag (1 = Overheated, 0 = Normal)
-  // payload[8] = Cover open flag (1 = Open, 0 = Closed)
-  if (payload.length >= 7) {
-    if (payload[6] === 1 || payload[6] === 0xFF) paperOut = true;
-    if (payload.length >= 8 && (payload[7] === 1 || payload[7] === 0xFF)) overtemp = true;
-    if (payload.length >= 9 && (payload[8] === 1 || payload[8] === 0xFF)) coverOpen = true;
-  }
-
-  // Only inspect payload[4] / payload[5] if payload is shorter than 7 bytes and those indices aren't battery/temp
-  if (payload.length >= 5 && payload.length < 7 && batIdx !== 4 && tempIdx !== 4) {
-    const f4 = payload[4];
-    if (f4 === 1) paperOut = true;
-    else if (f4 === 2) overtemp = true;
-    else if (f4 === 4) lowBattery = true;
-    else if (f4 === 8) coverOpen = true;
-  }
-  if (payload.length === 6 && batIdx !== 5 && tempIdx !== 5 && payload[5] === 1) {
-    paperOut = true;
-  }
-
-  // Temperature & battery safety thresholds
-  if (temp !== null && temp >= 65) {
+  // Also check if an extended status packet explicitly sets payload[7] (overheat flag) or thermistor >= 65°C
+  if (payload.length >= 8 && batIdx < 6 && payload[7] === 1 && stateByte !== 0) {
     overtemp = true;
   }
-  if (temp !== null && temp < 55 && paperOut && overtemp) {
-    overtemp = false;
+  if (temp !== null && temp >= 65) {
+    overtemp = true;
   }
   if (printerHealth.batteryPct !== null && printerHealth.batteryPct <= 10) {
     lowBattery = true;
@@ -877,7 +854,7 @@ async function printCurrentCanvas(feedLines = 0) {
   try {
     setStatus("Checking printer health...");
     await queryPrinterStatus();
-    if (printerHealth.paperOut || printerHealth.overtemp || printerHealth.coverOpen) {
+    if (printerHealth.overtemp) {
       setStatus(`Aborted: ${printerHealth.errors.join(" | ")}`);
       return;
     }
