@@ -91,7 +91,7 @@
       resize: vertical;
       margin-bottom: 10px;
     }
-    label { font-size: 0.88rem; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+    label { font-size: 0.88rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
     input[type="number"], select {
       background: #0f172a;
       color: var(--text);
@@ -99,6 +99,10 @@
       border-radius: 6px;
       padding: 6px 8px;
       font-size: 0.9rem;
+    }
+    input[type="range"] {
+      accent-color: var(--blue);
+      cursor: pointer;
     }
     input[type="file"] { font-size: 0.85rem; color: var(--muted); max-width: 100%; }
     .preview-box {
@@ -138,15 +142,25 @@
 
   <!-- Connection & Battery -->
   <div class="card">
-    <div class="card-title">Bluetooth & Status</div>
+    <div class="card-title">Bluetooth & Print Darkness</div>
     <div class="row">
       <button id="connectBtn" class="green">Connect Printer</button>
       <button id="batteryBtn" class="secondary" disabled>Print Battery Slip</button>
       <button id="feedBtn" class="secondary" disabled>Feed +25</button>
     </div>
     <div class="row" style="margin-top: 10px;">
+      <label>Heat Darkness:
+        <input type="range" id="intensitySlider" min="1" max="100" value="90" style="width:110px;" />
+        <span id="intensityVal" style="color:var(--text);font-weight:700;min-width:28px;">90</span>
+      </label>
+      <label>End Feed: <input type="number" id="feedInput" value="0" min="0" max="150" step="5" style="width:58px;" /> lines</label>
+    </div>
+    <div class="row" style="margin-top: 8px;">
       <label><input type="checkbox" id="hdCheck" checked /> HD Contrast</label>
-      <label>End Feed: <input type="number" id="feedInput" value="0" min="0" max="150" step="5" style="width:62px;" /> lines</label>
+      <label>Pixel Darkness:
+        <input type="range" id="darkShiftSlider" min="-40" max="80" value="35" style="width:105px;" />
+        <span id="darkShiftVal" style="color:var(--text);font-weight:700;min-width:28px;">+35</span>
+      </label>
     </div>
     <div class="status" id="statusText">Disconnected. Tap Connect Printer (close phone app first).</div>
   </div>
@@ -232,6 +246,10 @@ const feedBtn = document.getElementById("feedBtn");
 const printTextBtn = document.getElementById("printTextBtn");
 const printImgBtn = document.getElementById("printImgBtn");
 const previewImgBtn = document.getElementById("previewImgBtn");
+const intensitySlider = document.getElementById("intensitySlider");
+const intensityVal = document.getElementById("intensityVal");
+const darkShiftSlider = document.getElementById("darkShiftSlider");
+const darkShiftVal = document.getElementById("darkShiftVal");
 const canvas = document.getElementById("previewCanvas");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
@@ -415,7 +433,7 @@ function renderTextCanvas() {
     ctx.fillText(line, padX, padY + idx * lineHeight);
   });
 
-  applyThresholdOrDither("none");
+  applyThresholdOrDither("none", false, true);
   document.getElementById("previewLabel").textContent = `Live Preview: Text (${canvas.width}x${canvas.height}px)`;
 }
 
@@ -430,11 +448,13 @@ function renderImageCanvas() {
 
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(loadedImage, 0, 0, PRINTER_WIDTH, newH);
 
   const hd = document.getElementById("hdCheck").checked;
   const dither = document.getElementById("ditherSelect").value;
-  applyThresholdOrDither(dither, hd);
+  applyThresholdOrDither(dither, hd, false);
   document.getElementById("previewLabel").textContent = `Live Preview: Image (${canvas.width}x${canvas.height}px)`;
 }
 
@@ -457,10 +477,8 @@ function renderBatterySlipCanvas(pct) {
   ctx.lineWidth = 6;
   ctx.strokeRect(batX, batY, batW, batH);
 
-  // Positive terminal nub
   ctx.fillRect(batX + batW, batY + (batH - 34) / 2, 14, 34);
 
-  // Fill bar
   const pad = 11;
   const maxFill = batW - pad * 2;
   const fillW = Math.round(maxFill * (Math.max(0, Math.min(100, pct)) / 100));
@@ -473,38 +491,47 @@ function renderBatterySlipCanvas(pct) {
   ctx.textAlign = "left";
 }
 
-function applyThresholdOrDither(mode, boostContrast = false) {
+function applyThresholdOrDither(mode, boostContrast = false, isText = false) {
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const d = imgData.data;
   const w = canvas.width;
   const h = canvas.height;
   const base = new Float32Array(w * h);
 
+  // Composite transparent PNGs onto solid white before grayscale conversion
   for (let i = 0; i < w * h; i++) {
-    base[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    const alpha = d[i * 4 + 3] / 255;
+    const r = d[i * 4] * alpha + 255 * (1 - alpha);
+    const g = d[i * 4 + 1] * alpha + 255 * (1 - alpha);
+    const b = d[i * 4 + 2] * alpha + 255 * (1 - alpha);
+    base[i] = 0.299 * r + 0.587 * g + 0.114 * b;
   }
 
+  const darkShift = isText ? 0 : (parseInt(darkShiftSlider.value, 10) || 0);
   const gray = new Float32Array(w * h);
+
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const idx = y * w + x;
       let g = base[idx];
 
-      if (boostContrast) {
-        // 3x3 unsharp mask to match Python's ImageFilter.UnsharpMask
+      if (boostContrast && !isText) {
+        // 3x3 unsharp mask
         if (x > 0 && x < w - 1 && y > 0 && y < h - 1) {
           const blur = (
             base[(y - 1) * w + (x - 1)] + base[(y - 1) * w + x] + base[(y - 1) * w + (x + 1)] +
             base[y * w + (x - 1)]       + base[idx]             + base[y * w + (x + 1)] +
             base[(y + 1) * w + (x - 1)] + base[(y + 1) * w + x] + base[(y + 1) * w + (x + 1)]
           ) / 9;
-          g = g + 1.2 * (g - blur);
+          g = g + 1.3 * (g - blur);
         }
-        // Stronger contrast + slight dark shift so thermal blacks stay rich
-        g = ((g - 135) * 1.65) + 122;
-        g = Math.max(0, Math.min(255, g));
+        // High contrast curve + pixel darkness bias
+        g = ((g - 128) * 1.55) + 128 - darkShift;
+      } else if (!isText) {
+        g = g - darkShift;
       }
-      gray[idx] = g;
+
+      gray[idx] = Math.max(0, Math.min(255, g));
     }
   }
 
@@ -525,8 +552,9 @@ function applyThresholdOrDither(mode, boostContrast = false) {
       }
     }
   } else {
+    const cutoff = isText ? 180 : 145;
     for (let i = 0; i < w * h; i++) {
-      gray[i] = gray[i] < 145 ? 0 : 255;
+      gray[i] = gray[i] < cutoff ? 0 : 255;
     }
   }
 
@@ -562,10 +590,15 @@ async function printCurrentCanvas(feedLines = 0) {
     }
   }
 
+  const heatLevel = Math.max(1, Math.min(100, parseInt(intensitySlider.value, 10) || 90));
+
   isBusy = true;
   updateButtons();
   try {
-    setStatus("Initializing print...");
+    setStatus(`Setting heat (${heatLevel}) & initializing...`);
+    await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.SET_INTENSITY, [heatLevel]));
+    await sleep(40);
+
     await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.INIT, [0x00]));
     await sleep(50);
 
@@ -584,11 +617,11 @@ async function printCurrentCanvas(feedLines = 0) {
       const offset = l * PRINTER_WIDTH_BYTES;
       await dataChar.writeValueWithoutResponse(raster.slice(offset, offset + 24));
       await dataChar.writeValueWithoutResponse(raster.slice(offset + 24, offset + 48));
-      await sleep(12);
+      await sleep(14);
     }
 
     await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.FLUSH, [0x00]));
-    await sleep(Math.max(2000, totalLines * 14));
+    await sleep(Math.max(2000, totalLines * 15));
     setStatus("Print complete!");
   } catch (err) {
     setStatus(`Print error: ${err.message}`);
@@ -598,7 +631,17 @@ async function printCurrentCanvas(feedLines = 0) {
   }
 }
 
-// Event bindings
+// Slider readouts & live preview updates
+intensitySlider.addEventListener("input", () => {
+  intensityVal.textContent = intensitySlider.value;
+});
+
+darkShiftSlider.addEventListener("input", () => {
+  const v = parseInt(darkShiftSlider.value, 10) || 0;
+  darkShiftVal.textContent = v >= 0 ? `+${v}` : `${v}`;
+  if (previewMode === "image" && loadedImage) renderImageCanvas();
+});
+
 document.getElementById("textInput").addEventListener("input", renderTextCanvas);
 document.getElementById("fontSizeInput").addEventListener("change", renderTextCanvas);
 document.getElementById("boldCheck").addEventListener("change", renderTextCanvas);
