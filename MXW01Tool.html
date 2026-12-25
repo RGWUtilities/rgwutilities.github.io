@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#111827" />
+  <title>MXW01 Fun Print Web</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-dark: #16a34a;
+      --blue: #3b82f6;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      max-width: 540px;
+      margin-inline: auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+    h1 { font-size: 1.15rem; margin: 0; }
+    .badge {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin: 0 0 10px 0;
+      font-weight: 700;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: white;
+      background: var(--blue);
+      transition: opacity 0.15s;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.green { background: var(--accent-dark); }
+    button.red { background: var(--danger); }
+    button.secondary { background: #334155; }
+    textarea {
+      width: 100%;
+      min-height: 92px;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 1rem;
+      resize: vertical;
+      margin-bottom: 10px;
+    }
+    label { font-size: 0.88rem; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+    input[type="number"], select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 0.9rem;
+    }
+    input[type="file"] { font-size: 0.85rem; color: var(--muted); max-width: 100%; }
+    .preview-box {
+      background: #cbd5e1;
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow-x: auto;
+    }
+    canvas {
+      background: white;
+      width: 100%;
+      max-width: 384px;
+      height: auto;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+      image-rendering: pixelated;
+    }
+    .status {
+      font-size: 0.85rem;
+      color: var(--muted);
+      background: #0f172a;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>MXW01 Fun Print</h1>
+    <div class="badge" id="batteryBadge">Battery: --%</div>
+  </header>
+
+  <!-- Connection & Battery -->
+  <div class="card">
+    <div class="card-title">Bluetooth & Status</div>
+    <div class="row">
+      <button id="connectBtn" class="green">Connect Printer</button>
+      <button id="batteryBtn" class="secondary" disabled>Print Battery Slip</button>
+      <button id="feedBtn" class="secondary" disabled>Feed +25</button>
+    </div>
+    <div class="row" style="margin-top: 10px;">
+      <label><input type="checkbox" id="hdCheck" checked /> HD Contrast</label>
+      <label>End Feed: <input type="number" id="feedInput" value="0" min="0" max="150" step="5" style="width:62px;" /> lines</label>
+    </div>
+    <div class="status" id="statusText">Disconnected. Tap Connect Printer (close phone app first).</div>
+  </div>
+
+  <!-- Text Print -->
+  <div class="card">
+    <div class="card-title">Print Text</div>
+    <div class="row" style="margin-bottom: 8px;">
+      <label>Size: <input type="number" id="fontSizeInput" value="32" min="18" max="72" step="2" style="width:62px;" /></label>
+      <label><input type="checkbox" id="boldCheck" checked /> Bold</label>
+    </div>
+    <textarea id="textInput">Hello from Android!
+- Item 1
+- Item 2</textarea>
+    <div class="row">
+      <button id="printTextBtn" disabled>Print Text</button>
+      <button id="previewTextBtn" class="secondary">Preview Text</button>
+      <button id="clearTextBtn" class="secondary">Clear</button>
+    </div>
+  </div>
+
+  <!-- Image Print -->
+  <div class="card">
+    <div class="card-title">Print Photo / Image</div>
+    <div class="row" style="margin-bottom: 8px;">
+      <input type="file" id="imageInput" accept="image/*" />
+    </div>
+    <div class="row" style="margin-bottom: 10px;">
+      <label>Dither:
+        <select id="ditherSelect">
+          <option value="floyd" selected>Floyd-Steinberg</option>
+          <option value="none">Threshold (Crisp)</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button id="printImgBtn" disabled>Print Image</button>
+      <button id="previewImgBtn" class="secondary" disabled>Preview Image</button>
+    </div>
+  </div>
+
+  <!-- Live 384px Thermal Preview -->
+  <div class="card">
+    <div class="card-title" id="previewLabel">Live Thermal Preview (384px)</div>
+    <div class="preview-box">
+      <canvas id="previewCanvas" width="384" height="120"></canvas>
+    </div>
+  </div>
+
+<script>
+const SERVICE_UUID = "0000ae30-0000-1000-8000-00805f9b34fb";
+const SERVICE_UUID_ALT = "0000af30-0000-1000-8000-00805f9b34fb";
+const CTRL_UUID = "0000ae01-0000-1000-8000-00805f9b34fb";
+const NOTIFY_UUID = "0000ae02-0000-1000-8000-00805f9b34fb";
+const DATA_UUID = "0000ae03-0000-1000-8000-00805f9b34fb";
+
+const CMD = {
+  GET_STATUS: 0xA1,
+  SET_INTENSITY: 0xA2,
+  PRINT_REQUEST: 0xA9,
+  PRINT_COMPLETE: 0xAA,
+  INIT: 0xB1,
+  FLUSH: 0xAD
+};
+
+const PRINTER_WIDTH = 384;
+const PRINTER_WIDTH_BYTES = 48;
+
+let bleDevice = null;
+let ctrlChar = null;
+let notifyChar = null;
+let dataChar = null;
+let lastBatteryPct = null;
+let loadedImage = null;
+let previewMode = "text";
+let isBusy = false;
+
+const statusEl = document.getElementById("statusText");
+const batteryBadge = document.getElementById("batteryBadge");
+const connectBtn = document.getElementById("connectBtn");
+const batteryBtn = document.getElementById("batteryBtn");
+const feedBtn = document.getElementById("feedBtn");
+const printTextBtn = document.getElementById("printTextBtn");
+const printImgBtn = document.getElementById("printImgBtn");
+const previewImgBtn = document.getElementById("previewImgBtn");
+const canvas = document.getElementById("previewCanvas");
+const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+function setStatus(msg) {
+  statusEl.textContent = msg;
+}
+
+function updateButtons() {
+  const connected = Boolean(bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
+  connectBtn.textContent = connected ? "Disconnect" : "Connect Printer";
+  connectBtn.className = connected ? "red" : "green";
+  connectBtn.disabled = isBusy;
+  batteryBtn.disabled = !connected || isBusy;
+  feedBtn.disabled = !connected || isBusy;
+  printTextBtn.disabled = !connected || isBusy;
+  printImgBtn.disabled = !connected || isBusy || !loadedImage;
+  previewImgBtn.disabled = !loadedImage;
+}
+
+function crc8(bytes) {
+  let crc = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i];
+    for (let b = 0; b < 8; b++) {
+      crc = (crc & 0x80) ? (((crc << 1) ^ 0x07) & 0xFF) : ((crc << 1) & 0xFF);
+    }
+  }
+  return crc;
+}
+
+function makeCommand(cmdId, payload = []) {
+  const len = payload.length;
+  const frame = new Uint8Array(6 + len + 2);
+  frame[0] = 0x22;
+  frame[1] = 0x21;
+  frame[2] = cmdId;
+  frame[3] = 0x00;
+  frame[4] = len & 0xFF;
+  frame[5] = (len >> 8) & 0xFF;
+  for (let i = 0; i < len; i++) frame[6 + i] = payload[i];
+  frame[6 + len] = crc8(payload);
+  frame[7 + len] = 0xFF;
+  return frame;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function parseBatteryFromStatus(bytes) {
+  if (bytes.length >= 10 && bytes[0] === 0x22 && bytes[1] === 0x21 && bytes[2] === 0xA1) {
+    const payloadLen = bytes[4] | (bytes[5] << 8);
+    const payload = bytes.slice(6, 6 + payloadLen);
+    const candidateOffsets = new Array(3, 4, 2, 1);
+    for (const idx of candidateOffsets) {
+      if (idx < payload.length && payload[idx] >= 0 && payload[idx] <= 100) {
+        if (payload[idx] === 0 && idx + 1 < payload.length && payload[idx + 1] >= 1 && payload[idx + 1] <= 100) {
+          continue;
+        }
+        return payload[idx];
+      }
+    }
+  }
+  return null;
+}
+
+function onNotification(event) {
+  const val = new Uint8Array(event.target.value.buffer);
+  const pct = parseBatteryFromStatus(val);
+  if (pct !== null) {
+    lastBatteryPct = pct;
+    batteryBadge.textContent = `Battery: ${pct}%`;
+  }
+}
+
+async function queryBattery() {
+  if (!ctrlChar) return null;
+  await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.GET_STATUS, [0x00]));
+  await sleep(350);
+  return lastBatteryPct;
+}
+
+connectBtn.addEventListener("click", async () => {
+  if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+    bleDevice.gatt.disconnect();
+    return;
+  }
+  if (!navigator.bluetooth) {
+    alert("Web Bluetooth is not supported in this browser. Use Chrome on Android or Desktop.");
+    return;
+  }
+  try {
+    isBusy = true;
+    updateButtons();
+    setStatus("Opening Bluetooth picker...");
+
+    bleDevice = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [SERVICE_UUID, SERVICE_UUID_ALT]
+    });
+
+    bleDevice.addEventListener("gattserverdisconnected", () => {
+      ctrlChar = null;
+      notifyChar = null;
+      dataChar = null;
+      batteryBadge.textContent = "Battery: --%";
+      setStatus("Disconnected.");
+      updateButtons();
+    });
+
+    setStatus("Connecting GATT...");
+    const server = await bleDevice.gatt.connect();
+    let service;
+    try {
+      service = await server.getPrimaryService(SERVICE_UUID);
+    } catch {
+      service = await server.getPrimaryService(SERVICE_UUID_ALT);
+    }
+
+    ctrlChar = await service.getCharacteristic(CTRL_UUID);
+    dataChar = await service.getCharacteristic(DATA_UUID);
+    try {
+      notifyChar = await service.getCharacteristic(NOTIFY_UUID);
+      await notifyChar.startNotifications();
+      notifyChar.addEventListener("characteristicvaluechanged", onNotification);
+    } catch (e) {
+      console.warn("Notify setup skipped:", e);
+    }
+
+    await queryBattery();
+    setStatus(`Connected to ${bleDevice.name || "MXW01"}`);
+  } catch (err) {
+    setStatus(`Connection failed: ${err.message}`);
+  } finally {
+    isBusy = false;
+    updateButtons();
+  }
+});
+
+// Render wrapped text to canvas
+function renderTextCanvas() {
+  previewMode = "text";
+  const text = document.getElementById("textInput").value || " ";
+  const fontSize = parseInt(document.getElementById("fontSizeInput").value, 10) || 32;
+  const bold = document.getElementById("boldCheck").checked;
+  const padX = 8;
+  const padY = 6;
+  const maxW = PRINTER_WIDTH - padX * 2;
+  const fontStr = `${bold ? "bold " : ""}${fontSize}px sans-serif`;
+
+  ctx.font = fontStr;
+  const lines = new Array();
+  for (const rawLine of text.split("\n")) {
+    if (!rawLine.trim()) {
+      lines.push("");
+      continue;
+    }
+    const words = rawLine.split(" ");
+    let current = "";
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width <= maxW) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        current = w;
+      }
+    }
+    if (current) lines.push(current);
+  }
+
+  const lineHeight = Math.round(fontSize * 1.25);
+  canvas.width = PRINTER_WIDTH;
+  canvas.height = Math.max(32, padY * 2 + lines.length * lineHeight);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000000";
+  ctx.font = fontStr;
+  ctx.textBaseline = "top";
+
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, padX, padY + idx * lineHeight);
+  });
+
+  applyThresholdOrDither("none");
+  document.getElementById("previewLabel").textContent = `Live Preview: Text (${canvas.width}x${canvas.height}px)`;
+}
+
+// Render uploaded photo to canvas
+function renderImageCanvas() {
+  if (!loadedImage) return;
+  previewMode = "image";
+  const scale = PRINTER_WIDTH / loadedImage.width;
+  const newH = Math.max(1, Math.round(loadedImage.height * scale));
+  canvas.width = PRINTER_WIDTH;
+  canvas.height = newH;
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(loadedImage, 0, 0, PRINTER_WIDTH, newH);
+
+  const hd = document.getElementById("hdCheck").checked;
+  const dither = document.getElementById("ditherSelect").value;
+  applyThresholdOrDither(dither, hd);
+  document.getElementById("previewLabel").textContent = `Live Preview: Image (${canvas.width}x${canvas.height}px)`;
+}
+
+// Render battery slip to canvas
+function renderBatterySlipCanvas(pct) {
+  canvas.width = PRINTER_WIDTH;
+  canvas.height = 220;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000000";
+  ctx.strokeStyle = "#000000";
+
+  ctx.font = "bold 26px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("MXW01 BATTERY", PRINTER_WIDTH / 2, 34);
+
+  const batW = 200, batH = 74;
+  const batX = (PRINTER_WIDTH - batW) / 2 - 6;
+  const batY = 54;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(batX, batY, batW, batH);
+
+  // Positive terminal nub
+  ctx.fillRect(batX + batW, batY + (batH - 34) / 2, 14, 34);
+
+  // Fill bar
+  const pad = 11;
+  const maxFill = batW - pad * 2;
+  const fillW = Math.round(maxFill * (Math.max(0, Math.min(100, pct)) / 100));
+  if (fillW > 0) {
+    ctx.fillRect(batX + pad, batY + pad, fillW, batH - pad * 2);
+  }
+
+  ctx.font = "bold 44px sans-serif";
+  ctx.fillText(`${pct}%`, PRINTER_WIDTH / 2, 182);
+  ctx.textAlign = "left";
+}
+
+function applyThresholdOrDither(mode, boostContrast = false) {
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = imgData.data;
+  const w = canvas.width;
+  const h = canvas.height;
+  const gray = new Float32Array(w * h);
+
+  for (let i = 0; i < w * h; i++) {
+    let g = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    if (boostContrast) {
+      g = ((g - 128) * 1.35) + 128;
+      g = Math.max(0, Math.min(255, g));
+    }
+    gray[i] = g;
+  }
+
+  if (mode === "floyd") {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        const oldVal = gray[idx];
+        const newVal = oldVal > 127 ? 255 : 0;
+        gray[idx] = newVal;
+        const err = oldVal - newVal;
+        if (x + 1 < w) gray[idx + 1] += err * (7 / 16);
+        if (y + 1 < h) {
+          if (x > 0) gray[(y + 1) * w + (x - 1)] += err * (3 / 16);
+          gray[(y + 1) * w + x] += err * (5 / 16);
+          if (x + 1 < w) gray[(y + 1) * w + (x + 1)] += err * (1 / 16);
+        }
+      }
+    }
+  } else {
+    for (let i = 0; i < w * h; i++) {
+      gray[i] = gray[i] < 140 ? 0 : 255;
+    }
+  }
+
+  for (let i = 0; i < w * h; i++) {
+    const v = gray[i] > 127 ? 255 : 0;
+    d[i * 4] = v;
+    d[i * 4 + 1] = v;
+    d[i * 4 + 2] = v;
+    d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+// Convert current 384px monochrome canvas into packed 1-bit rows & stream over BLE
+async function printCurrentCanvas(feedLines = 0) {
+  if (!ctrlChar || !dataChar) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  const totalLines = h + feedLines;
+  const imgData = ctx.getImageData(0, 0, w, h).data;
+
+  const raster = new Uint8Array(totalLines * PRINTER_WIDTH_BYTES);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x += 8) {
+      let byte = 0;
+      for (let bit = 0; bit < 8; bit++) {
+        const pxIdx = (y * w + (x + bit)) * 4;
+        if (imgData[pxIdx] === 0) {
+          byte |= (1 << bit);
+        }
+      }
+      raster[y * PRINTER_WIDTH_BYTES + (x >> 3)] = byte;
+    }
+  }
+
+  isBusy = true;
+  updateButtons();
+  try {
+    setStatus("Initializing print...");
+    await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.INIT, [0x00]));
+    await sleep(50);
+
+    await ctrlChar.writeValueWithoutResponse(
+      makeCommand(CMD.PRINT_REQUEST, [
+        totalLines & 0xFF,
+        (totalLines >> 8) & 0xFF,
+        PRINTER_WIDTH_BYTES,
+        0x00
+      ])
+    );
+    await sleep(50);
+
+    setStatus(`Printing ${totalLines} lines...`);
+    for (let l = 0; l < totalLines; l++) {
+      const offset = l * PRINTER_WIDTH_BYTES;
+      await dataChar.writeValueWithoutResponse(raster.slice(offset, offset + 24));
+      await dataChar.writeValueWithoutResponse(raster.slice(offset + 24, offset + 48));
+      await sleep(12);
+    }
+
+    await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.FLUSH, [0x00]));
+    await sleep(Math.max(2000, totalLines * 14));
+    setStatus("Print complete!");
+  } catch (err) {
+    setStatus(`Print error: ${err.message}`);
+  } finally {
+    isBusy = false;
+    updateButtons();
+  }
+}
+
+// Event bindings
+document.getElementById("textInput").addEventListener("input", renderTextCanvas);
+document.getElementById("fontSizeInput").addEventListener("change", renderTextCanvas);
+document.getElementById("boldCheck").addEventListener("change", renderTextCanvas);
+document.getElementById("previewTextBtn").addEventListener("click", renderTextCanvas);
+document.getElementById("clearTextBtn").addEventListener("click", () => {
+  document.getElementById("textInput").value = "";
+  renderTextCanvas();
+});
+
+document.getElementById("hdCheck").addEventListener("change", () => {
+  if (previewMode === "image" && loadedImage) renderImageCanvas();
+});
+document.getElementById("ditherSelect").addEventListener("change", renderImageCanvas);
+document.getElementById("previewImgBtn").addEventListener("click", renderImageCanvas);
+
+document.getElementById("imageInput").addEventListener("change", (e) => {
+  const file = e.target.files.item(0);
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      loadedImage = img;
+      renderImageCanvas();
+      updateButtons();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+printTextBtn.addEventListener("click", async () => {
+  renderTextCanvas();
+  const feed = parseInt(document.getElementById("feedInput").value, 10) || 0;
+  await printCurrentCanvas(feed);
+});
+
+printImgBtn.addEventListener("click", async () => {
+  if (!loadedImage) return;
+  renderImageCanvas();
+  const feed = parseInt(document.getElementById("feedInput").value, 10) || 0;
+  await printCurrentCanvas(feed);
+});
+
+batteryBtn.addEventListener("click", async () => {
+  setStatus("Reading battery...");
+  const pct = await queryBattery();
+  if (pct === null) {
+    setStatus("Could not read battery status.");
+    return;
+  }
+  renderBatterySlipCanvas(pct);
+  await printCurrentCanvas(0);
+});
+
+feedBtn.addEventListener("click", async () => {
+  canvas.width = PRINTER_WIDTH;
+  canvas.height = 25;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await printCurrentCanvas(0);
+});
+
+// Initial preview render
+renderTextCanvas();
+</script>
+</body>
+</html>
