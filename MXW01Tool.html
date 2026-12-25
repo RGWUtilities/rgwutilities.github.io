@@ -158,7 +158,7 @@
       <label>Size: <input type="number" id="fontSizeInput" value="32" min="18" max="72" step="2" style="width:62px;" /></label>
       <label><input type="checkbox" id="boldCheck" checked /> Bold</label>
     </div>
-    <textarea id="textInput">Hello from Android!
+    <textarea id="textInput">Hello from web!
 - Item 1
 - Item 2</textarea>
     <div class="row">
@@ -283,7 +283,7 @@ function parseBatteryFromStatus(bytes) {
   if (bytes.length >= 10 && bytes[0] === 0x22 && bytes[1] === 0x21 && bytes[2] === 0xA1) {
     const payloadLen = bytes[4] | (bytes[5] << 8);
     const payload = bytes.slice(6, 6 + payloadLen);
-    const candidateOffsets = new Array(3, 4, 2, 1);
+    const candidateOffsets = [3, 4, 2, 1];
     for (const idx of candidateOffsets) {
       if (idx < payload.length && payload[idx] >= 0 && payload[idx] <= 100) {
         if (payload[idx] === 0 && idx + 1 < payload.length && payload[idx + 1] >= 1 && payload[idx + 1] <= 100) {
@@ -381,7 +381,7 @@ function renderTextCanvas() {
   const fontStr = `${bold ? "bold " : ""}${fontSize}px sans-serif`;
 
   ctx.font = fontStr;
-  const lines = new Array();
+  const lines = [];
   for (const rawLine of text.split("\n")) {
     if (!rawLine.trim()) {
       lines.push("");
@@ -478,15 +478,34 @@ function applyThresholdOrDither(mode, boostContrast = false) {
   const d = imgData.data;
   const w = canvas.width;
   const h = canvas.height;
-  const gray = new Float32Array(w * h);
+  const base = new Float32Array(w * h);
 
   for (let i = 0; i < w * h; i++) {
-    let g = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-    if (boostContrast) {
-      g = ((g - 128) * 1.35) + 128;
-      g = Math.max(0, Math.min(255, g));
+    base[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  }
+
+  const gray = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      let g = base[idx];
+
+      if (boostContrast) {
+        // 3x3 unsharp mask to match Python's ImageFilter.UnsharpMask
+        if (x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+          const blur = (
+            base[(y - 1) * w + (x - 1)] + base[(y - 1) * w + x] + base[(y - 1) * w + (x + 1)] +
+            base[y * w + (x - 1)]       + base[idx]             + base[y * w + (x + 1)] +
+            base[(y + 1) * w + (x - 1)] + base[(y + 1) * w + x] + base[(y + 1) * w + (x + 1)]
+          ) / 9;
+          g = g + 1.2 * (g - blur);
+        }
+        // Stronger contrast + slight dark shift so thermal blacks stay rich
+        g = ((g - 135) * 1.65) + 122;
+        g = Math.max(0, Math.min(255, g));
+      }
+      gray[idx] = g;
     }
-    gray[i] = g;
   }
 
   if (mode === "floyd") {
@@ -507,7 +526,7 @@ function applyThresholdOrDither(mode, boostContrast = false) {
     }
   } else {
     for (let i = 0; i < w * h; i++) {
-      gray[i] = gray[i] < 140 ? 0 : 255;
+      gray[i] = gray[i] < 145 ? 0 : 255;
     }
   }
 
@@ -520,6 +539,7 @@ function applyThresholdOrDither(mode, boostContrast = false) {
   }
   ctx.putImageData(imgData, 0, 0);
 }
+
 // Convert current 384px monochrome canvas into packed 1-bit rows & stream over BLE
 async function printCurrentCanvas(feedLines = 0) {
   if (!ctrlChar || !dataChar) return;
@@ -595,7 +615,7 @@ document.getElementById("ditherSelect").addEventListener("change", renderImageCa
 document.getElementById("previewImgBtn").addEventListener("click", renderImageCanvas);
 
 document.getElementById("imageInput").addEventListener("change", (e) => {
-  const file = e.target.files.item(0);
+  const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (ev) => {
