@@ -47,7 +47,7 @@
       border: 1px solid var(--border);
       padding: 5px 10px;
       border-radius: 999px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 600;
       white-space: nowrap;
     }
@@ -103,15 +103,18 @@
     button.green { background: var(--accent-dark); }
     button.red { background: var(--danger); }
     button.secondary { background: #334155; }
-    textarea {
+    button.small-btn { padding: 6px 10px; font-size: 0.84rem; }
+    textarea, input[type="text"] {
       width: 100%;
-      min-height: 92px;
       background: #0f172a;
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 10px;
-      font-size: 1rem;
+      font-size: 0.96rem;
+    }
+    textarea {
+      min-height: 88px;
       resize: vertical;
       margin-bottom: 10px;
     }
@@ -129,6 +132,58 @@
       cursor: pointer;
     }
     input[type="file"] { font-size: 0.85rem; color: var(--muted); max-width: 100%; }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .tab-btn {
+      flex: 1;
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      font-size: 0.88rem;
+    }
+    .tab-btn.active {
+      background: var(--blue);
+      color: #ffffff;
+      border-color: var(--blue);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .todo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .todo-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    .todo-item input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent-dark);
+      cursor: pointer;
+    }
+    .todo-item span {
+      flex: 1;
+      font-size: 0.95rem;
+      word-break: break-word;
+    }
+    .todo-item.done span {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
     .preview-box {
       background: #cbd5e1;
       border-radius: 8px;
@@ -171,19 +226,20 @@
     <div class="badges">
       <div class="badge" id="stateBadge">State: Offline</div>
       <div class="badge" id="tempBadge">Head: Offline</div>
+      <div class="badge" id="signalBadge">BLE: --</div>
       <div class="badge" id="batteryBadge">Bat: --%</div>
     </div>
   </header>
 
   <div class="alert-banner" id="errorBanner"></div>
 
-  <!-- Connection & Battery -->
+  <!-- Connection & Self-Test -->
   <div class="card">
     <div class="card-title">Bluetooth & Print Darkness</div>
     <div class="row">
       <button id="connectBtn" class="green">Connect Printer</button>
+      <button id="selfTestBtn" class="secondary" disabled>Print Self-Test</button>
       <button id="statusBtn" class="secondary" disabled>Check Status</button>
-      <button id="batteryBtn" class="secondary" disabled>Print Battery Slip</button>
       <button id="feedBtn" class="secondary" disabled>Feed +25</button>
     </div>
     <div class="row" style="margin-top: 10px;">
@@ -204,40 +260,65 @@
     <div class="raw-debug" id="rawStatusText">Status Frame: --</div>
   </div>
 
-  <!-- Text Print -->
+  <!-- Modes Card: Text / To-Do List / Photo -->
   <div class="card">
-    <div class="card-title">Print Text</div>
-    <div class="row" style="margin-bottom: 8px;">
-      <label>Size: <input type="number" id="fontSizeInput" value="32" min="18" max="72" step="2" style="width:62px;" /></label>
-      <label><input type="checkbox" id="boldCheck" checked /> Bold</label>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="text">Text</button>
+      <button class="tab-btn" data-tab="todo">To-Do List</button>
+      <button class="tab-btn" data-tab="image">Photo / Image</button>
     </div>
-    <textarea id="textInput">Hello from web!
+
+    <!-- Tab 1: Plain Text -->
+    <div class="tab-panel active" id="tab-text">
+      <div class="row" style="margin-bottom: 8px;">
+        <label>Size: <input type="number" id="fontSizeInput" value="32" min="18" max="72" step="2" style="width:62px;" /></label>
+        <label><input type="checkbox" id="boldCheck" checked /> Bold</label>
+      </div>
+      <textarea id="textInput">Hello from web!
 - Item 1
 - Item 2</textarea>
-    <div class="row">
-      <button id="printTextBtn" disabled>Print Text</button>
-      <button id="previewTextBtn" class="secondary">Preview Text</button>
-      <button id="clearTextBtn" class="secondary">Clear</button>
+      <div class="row">
+        <button id="printTextBtn" disabled>Print Text</button>
+        <button id="previewTextBtn" class="secondary">Preview Text</button>
+        <button id="clearTextBtn" class="secondary">Clear</button>
+      </div>
     </div>
-  </div>
 
-  <!-- Image Print -->
-  <div class="card">
-    <div class="card-title">Print Photo / Image</div>
-    <div class="row" style="margin-bottom: 8px;">
-      <input type="file" id="imageInput" accept="image/*" />
+    <!-- Tab 2: Interactive To-Do List -->
+    <div class="tab-panel" id="tab-todo">
+      <div class="row" style="margin-bottom: 8px;">
+        <input type="text" id="todoTitleInput" value="TO-DO LIST" placeholder="List header title..." style="flex:1;" />
+        <label><input type="checkbox" id="todoDateCheck" checked /> Date</label>
+      </div>
+      <div class="row">
+        <input type="text" id="todoNewInput" placeholder="Add a task and press Enter..." style="flex:1;" />
+        <button id="todoAddBtn" class="secondary">Add</button>
+      </div>
+      <div class="todo-list" id="todoListContainer"></div>
+      <div class="row" style="margin-top: 8px;">
+        <button id="printTodoBtn" disabled>Print To-Do List</button>
+        <button id="previewTodoBtn" class="secondary">Preview List</button>
+        <button id="todoClearDoneBtn" class="secondary small-btn">Clear Checked</button>
+      </div>
     </div>
-    <div class="row" style="margin-bottom: 10px;">
-      <label>Dither:
-        <select id="ditherSelect">
-          <option value="floyd" selected>Floyd-Steinberg</option>
-          <option value="none">Threshold (Crisp)</option>
-        </select>
-      </label>
-    </div>
-    <div class="row">
-      <button id="printImgBtn" disabled>Print Image</button>
-      <button id="previewImgBtn" class="secondary" disabled>Preview Image</button>
+
+    <!-- Tab 3: Image Print -->
+    <div class="tab-panel" id="tab-image">
+      <div class="row" style="margin-bottom: 8px;">
+        <input type="file" id="imageInput" accept="image/*" />
+      </div>
+      <div class="row" style="margin-bottom: 10px;">
+        <label>Dither:
+          <select id="ditherSelect">
+            <option value="floyd" selected>Floyd-Steinberg</option>
+            <option value="none">Threshold (Crisp)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="printImgBtn" disabled>Print Image</button>
+        <button id="previewImgBtn" class="secondary" disabled>Preview Image</button>
+      </div>
     </div>
   </div>
 
@@ -279,6 +360,9 @@ let printAckResolver = null;
 let printerHealth = {
   batteryPct: null,
   temperature: null,
+  rssi: null,
+  rttMs: null,
+  signalLabel: "--",
   paperOut: false,
   overtemp: false,
   lowBattery: false,
@@ -286,6 +370,12 @@ let printerHealth = {
   stateLabel: "Offline",
   errors: []
 };
+
+let todoItems = [
+  { text: "Charge MXW01 printer", done: true },
+  { text: "Buy thermal paper rolls", done: false },
+  { text: "Test To-Do list print", done: false }
+];
 
 let loadedImage = null;
 let previewMode = "text";
@@ -296,13 +386,15 @@ const rawStatusEl = document.getElementById("rawStatusText");
 const errorBanner = document.getElementById("errorBanner");
 const stateBadge = document.getElementById("stateBadge");
 const tempBadge = document.getElementById("tempBadge");
+const signalBadge = document.getElementById("signalBadge");
 const batteryBadge = document.getElementById("batteryBadge");
 
 const connectBtn = document.getElementById("connectBtn");
+const selfTestBtn = document.getElementById("selfTestBtn");
 const statusBtn = document.getElementById("statusBtn");
-const batteryBtn = document.getElementById("batteryBtn");
 const feedBtn = document.getElementById("feedBtn");
 const printTextBtn = document.getElementById("printTextBtn");
+const printTodoBtn = document.getElementById("printTodoBtn");
 const printImgBtn = document.getElementById("printImgBtn");
 const previewImgBtn = document.getElementById("previewImgBtn");
 const intensitySlider = document.getElementById("intensitySlider");
@@ -318,19 +410,33 @@ function setStatus(msg) {
 
 function updateButtons() {
   const connected = Boolean(bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
-  // Only block buttons if overheated; allow user to still attempt print if paper sensor misreports
   const blockedByError = printerHealth.overtemp;
 
   connectBtn.textContent = connected ? "Disconnect" : "Connect Printer";
   connectBtn.className = connected ? "red" : "green";
   connectBtn.disabled = isBusy;
 
+  selfTestBtn.disabled = !connected || isBusy || blockedByError;
   statusBtn.disabled = !connected || isBusy;
-  batteryBtn.disabled = !connected || isBusy || blockedByError;
   feedBtn.disabled = !connected || isBusy || blockedByError;
   printTextBtn.disabled = !connected || isBusy || blockedByError;
+  printTodoBtn.disabled = !connected || isBusy || blockedByError || todoItems.length === 0;
   printImgBtn.disabled = !connected || isBusy || !loadedImage || blockedByError;
   previewImgBtn.disabled = !loadedImage;
+}
+
+function computeSignalSummary() {
+  if (printerHealth.rssi !== null) {
+    const r = printerHealth.rssi;
+    const quality = r >= -60 ? "Strong" : (r >= -75 ? "Good" : (r >= -85 ? "Fair" : "Weak"));
+    return `${quality} (${r} dBm)`;
+  }
+  if (printerHealth.rttMs !== null) {
+    const ms = printerHealth.rttMs;
+    const quality = ms <= 80 ? "Strong" : (ms <= 160 ? "Good" : (ms <= 300 ? "Fair" : "Weak"));
+    return `${quality} (${ms}ms)`;
+  }
+  return "Connected";
 }
 
 function renderHealthUI() {
@@ -340,6 +446,8 @@ function renderHealthUI() {
     stateBadge.className = "badge";
     tempBadge.textContent = "Head: Offline";
     tempBadge.className = "badge";
+    signalBadge.textContent = "BLE: --";
+    signalBadge.className = "badge";
     batteryBadge.textContent = "Bat: --%";
     batteryBadge.className = "badge";
     errorBanner.className = "alert-banner";
@@ -362,6 +470,10 @@ function renderHealthUI() {
     tempBadge.textContent = "Head: Normal";
     tempBadge.className = "badge ok";
   }
+
+  printerHealth.signalLabel = computeSignalSummary();
+  signalBadge.textContent = `BLE: ${printerHealth.signalLabel}`;
+  signalBadge.className = printerHealth.signalLabel.startsWith("Weak") ? "badge warn" : "badge ok";
 
   if (printerHealth.batteryPct !== null) {
     batteryBadge.textContent = `Bat: ${printerHealth.batteryPct}%`;
@@ -438,15 +550,8 @@ function applyFaultState(paperOut, overtemp, lowBattery, coverOpen, customErrorM
   }
 }
 
-/**
- * MXW01 Notification Parser:
- * On MXW01 firmware, the 0xA1 status payload has:
- *   payload[0]: Printer state (0x00 = Standby Ready, 0x01 = Printing, 0x04 = Paper Out, 0x05 = Overheated, 0x06 = Low Battery, 0x07 = Cover Open)
- *   payload[1]: Sub-status / paper sensor polarity (on many MXW01 revisions, payload[6] = 0x01 means PAPER PRESENT, 0x00 means NO PAPER!)
- *   payload[2] / payload[3]: Temperature (°C) & Battery (%)
- * Look ONLY at payload[0] for explicit fault enum codes (4, 5, 6, 7) and 0xA9/0xAA rejection frames so normal
- * "paper present = 1" flags never trigger a false "Out of Paper" warning!
- */
+let statusReplyResolver = null;
+
 function parseStatusFrame(bytes) {
   const hexStr = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
   rawStatusEl.textContent = `Status Frame: ${hexStr}`;
@@ -457,7 +562,6 @@ function parseStatusFrame(bytes) {
   const payloadLen = bytes[4] | (bytes[5] << 8);
   const payload = bytes.slice(6, 6 + payloadLen);
 
-  // Handle PRINT_REQUEST (0xA9) acknowledgment packet
   if (cmd === CMD.PRINT_REQUEST) {
     const ackCode = payload.length > 0 ? payload[0] : 0;
     lastPrintAckCode = ackCode;
@@ -474,7 +578,6 @@ function parseStatusFrame(bytes) {
     return;
   }
 
-  // Handle PRINT_COMPLETE / Async Fault Push (0xAA)
   if (cmd === CMD.PRINT_COMPLETE) {
     if (payload.length > 0 && payload[0] !== 0) {
       const code = payload[0];
@@ -487,7 +590,13 @@ function parseStatusFrame(bytes) {
 
   if (cmd !== CMD.GET_STATUS || payload.length === 0) return;
 
-  // 1. Extract Battery % (usually payload[3], fallback to payload[2] or payload[4])
+  if (statusReplyResolver) {
+    const res = statusReplyResolver;
+    statusReplyResolver = null;
+    res();
+  }
+
+  // 1. Extract Battery %
   let batIdx = -1;
   let bat = null;
   for (const idx of [3, 2, 4, 1]) {
@@ -504,7 +613,7 @@ function parseStatusFrame(bytes) {
     printerHealth.batteryPct = bat;
   }
 
-  // 2. Extract Temperature (°C) if firmware reports a thermistor byte in 15..95°C
+  // 2. Extract Temperature (°C)
   let temp = null;
   for (let i = 0; i < payload.length; i++) {
     if (i === batIdx || i === 0) continue;
@@ -515,12 +624,7 @@ function parseStatusFrame(bytes) {
   }
   printerHealth.temperature = temp;
 
-  // 3. Detect Faults strictly from MXW01 primary status byte payload[0]:
-  //    0x00 / 0x01 / 0x02 / 0x03 = Normal (Standby / Printing / Feeding)
-  //    0x04 = Out of Paper
-  //    0x05 = Overheated
-  //    0x06 = Low Battery
-  //    0x07 = Cover Open
+  // 3. Detect Faults strictly from MXW01 primary status byte payload[0]
   let paperOut = false;
   let overtemp = false;
   let lowBattery = false;
@@ -532,7 +636,6 @@ function parseStatusFrame(bytes) {
   else if (stateByte === 6) lowBattery = true;
   else if (stateByte === 7) coverOpen = true;
 
-  // Also check if an extended status packet explicitly sets payload[7] (overheat flag) or thermistor >= 65°C
   if (payload.length >= 8 && batIdx < 6 && payload[7] === 1 && stateByte !== 0) {
     overtemp = true;
   }
@@ -551,28 +654,49 @@ function onNotification(event) {
   parseStatusFrame(val);
 }
 
-async function queryPrinterStatus() {
-  if (!ctrlChar) return;
-  try {
-    await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.GET_STATUS, [0x00]));
-    await sleep(300);
-  } catch (e) {
-    console.warn("Status query error:", e);
+// Measure BLE round-trip latency and optionally read RSSI if supported by Chrome flags
+async function probeSignalStrength() {
+  if (!bleDevice) return;
+  if (typeof bleDevice.watchAdvertisements === "function") {
+    try {
+      const advHandler = (ev) => {
+        if (typeof ev.rssi === "number") {
+          printerHealth.rssi = ev.rssi;
+          renderHealthUI();
+        }
+      };
+      bleDevice.addEventListener("advertisementreceived", advHandler, { once: true });
+      await bleDevice.watchAdvertisements();
+    } catch {
+      // Fall back to GATT round-trip latency measurement
+    }
   }
 }
 
-function waitForPrintAck(timeoutMs = 800) {
-  lastPrintAckCode = null;
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      printAckResolver = null;
-      resolve(null);
-    }, timeoutMs);
-    printAckResolver = (code) => {
-      clearTimeout(timer);
-      resolve(code);
-    };
-  });
+async function queryPrinterStatus() {
+  if (!ctrlChar) return;
+  try {
+    const startTs = performance.now();
+    const replyPromise = new Promise((resolve) => {
+      const t = setTimeout(() => {
+        statusReplyResolver = null;
+        resolve(false);
+      }, 450);
+      statusReplyResolver = () => {
+        clearTimeout(t);
+        resolve(true);
+      };
+    });
+
+    await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.GET_STATUS, [0x00]));
+    const gotReply = await replyPromise;
+    if (gotReply) {
+      printerHealth.rttMs = Math.max(1, Math.round(performance.now() - startTs));
+      renderHealthUI();
+    }
+  } catch (e) {
+    console.warn("Status query error:", e);
+  }
 }
 
 function startStatusPolling() {
@@ -619,6 +743,9 @@ connectBtn.addEventListener("click", async () => {
       printerHealth = {
         batteryPct: null,
         temperature: null,
+        rssi: null,
+        rttMs: null,
+        signalLabel: "--",
         paperOut: false,
         overtemp: false,
         lowBattery: false,
@@ -653,6 +780,7 @@ connectBtn.addEventListener("click", async () => {
 
     printerHealth.stateLabel = "Ready";
     renderHealthUI();
+    await probeSignalStrength();
     await queryPrinterStatus();
     startStatusPolling();
 
@@ -667,7 +795,209 @@ connectBtn.addEventListener("click", async () => {
   }
 });
 
-// Render wrapped text to canvas
+// --- Tabs Logic ---
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.getElementById(`tab-${tab}`).classList.add("active");
+    if (tab === "text") renderTextCanvas();
+    else if (tab === "todo") renderTodoCanvas();
+    else if (tab === "image" && loadedImage) renderImageCanvas();
+  });
+});
+
+// --- To-Do List Interactive UI ---
+function renderTodoUI() {
+  const container = document.getElementById("todoListContainer");
+  container.innerHTML = "";
+  todoItems.forEach((item, index) => {
+    const row = document.createElement("div");
+    row.className = `todo-item ${item.done ? "done" : ""}`;
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = item.done;
+    cb.addEventListener("change", () => {
+      todoItems[index].done = cb.checked;
+      renderTodoUI();
+      renderTodoCanvas();
+    });
+
+    const label = document.createElement("span");
+    label.textContent = item.text;
+
+    const delBtn = document.createElement("button");
+    delBtn.textContent = "✕";
+    delBtn.className = "secondary small-btn";
+    delBtn.style.padding = "4px 8px";
+    delBtn.addEventListener("click", () => {
+      todoItems.splice(index, 1);
+      renderTodoUI();
+      renderTodoCanvas();
+      updateButtons();
+    });
+
+    row.appendChild(cb);
+    row.appendChild(label);
+    row.appendChild(delBtn);
+    container.appendChild(row);
+  });
+  updateButtons();
+}
+
+function addTodoItem() {
+  const input = document.getElementById("todoNewInput");
+  const val = input.value.trim();
+  if (!val) return;
+  todoItems.push({ text: val, done: false });
+  input.value = "";
+  renderTodoUI();
+  renderTodoCanvas();
+}
+
+document.getElementById("todoAddBtn").addEventListener("click", addTodoItem);
+document.getElementById("todoNewInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addTodoItem();
+  }
+});
+document.getElementById("todoTitleInput").addEventListener("input", renderTodoCanvas);
+document.getElementById("todoDateCheck").addEventListener("change", renderTodoCanvas);
+document.getElementById("previewTodoBtn").addEventListener("click", renderTodoCanvas);
+document.getElementById("todoClearDoneBtn").addEventListener("click", () => {
+  todoItems = todoItems.filter((item) => !item.done);
+  renderTodoUI();
+  renderTodoCanvas();
+});
+
+// Helper to wrap text onto lines for canvas
+function wrapTextLines(text, maxWidth, fontStr) {
+  ctx.font = fontStr;
+  const out = [];
+  for (const rawLine of text.split("\n")) {
+    if (!rawLine.trim()) {
+      out.push("");
+      continue;
+    }
+    const words = rawLine.split(" ");
+    let current = "";
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        if (current) out.push(current);
+        current = w;
+      }
+    }
+    if (current) out.push(current);
+  }
+  return out;
+}
+
+// Render To-Do List Receipt to 384px Canvas
+function renderTodoCanvas() {
+  previewMode = "todo";
+  const title = (document.getElementById("todoTitleInput").value || "TO-DO LIST").trim().toUpperCase();
+  const showDate = document.getElementById("todoDateCheck").checked;
+  const padX = 12;
+  const itemFont = "bold 24px sans-serif";
+  const lineHeight = 32;
+  const boxSize = 22;
+  const textStartX = padX + boxSize + 12;
+  const maxTextW = PRINTER_WIDTH - textStartX - padX;
+
+  const wrappedItems = todoItems.map((item) => ({
+    done: item.done,
+    lines: wrapTextLines(item.text, maxTextW, itemFont)
+  }));
+
+  let headerH = 54;
+  if (showDate) headerH += 24;
+
+  let bodyH = 12;
+  if (wrappedItems.length === 0) {
+    bodyH += 40;
+  } else {
+    wrappedItems.forEach((wi) => {
+      bodyH += Math.max(1, wi.lines.length) * lineHeight + 12;
+    });
+  }
+
+  canvas.width = PRINTER_WIDTH;
+  canvas.height = headerH + bodyH + 10;
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000000";
+  ctx.strokeStyle = "#000000";
+
+  // Header Title
+  ctx.font = "bold 28px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText(title, PRINTER_WIDTH / 2, 10);
+
+  let y = 44;
+  if (showDate) {
+    const dateStr = new Date().toLocaleDateString(undefined, {
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "numeric"
+    });
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText(dateStr, PRINTER_WIDTH / 2, y);
+    y += 24;
+  }
+
+  // Divider bar
+  ctx.fillRect(padX, y, PRINTER_WIDTH - padX * 2, 3);
+  y += 14;
+
+  ctx.textAlign = "left";
+  ctx.font = itemFont;
+
+  if (wrappedItems.length === 0) {
+    ctx.fillText("(No tasks)", padX, y);
+  } else {
+    wrappedItems.forEach((wi) => {
+      // Draw checkbox
+      ctx.lineWidth = 3;
+      ctx.strokeRect(padX, y + 3, boxSize, boxSize);
+
+      if (wi.done) {
+        // Draw crisp checkmark inside box
+        ctx.beginPath();
+        ctx.moveTo(padX + 4, y + 14);
+        ctx.lineTo(padX + 10, y + 20);
+        ctx.lineTo(padX + 19, y + 7);
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+      }
+
+      wi.lines.forEach((line, lIdx) => {
+        const lineY = y + lIdx * lineHeight;
+        ctx.fillText(line, textStartX, lineY);
+        if (wi.done && line.length > 0) {
+          const tw = ctx.measureText(line).width;
+          ctx.fillRect(textStartX, lineY + 13, tw, 2.5);
+        }
+      });
+
+      y += Math.max(1, wi.lines.length) * lineHeight + 12;
+    });
+  }
+
+  applyThresholdOrDither("none", false, true);
+  document.getElementById("previewLabel").textContent = `Live Preview: To-Do List (${canvas.width}x${canvas.height}px)`;
+}
+
+// Render wrapped plain text to canvas
 function renderTextCanvas() {
   previewMode = "text";
   const text = document.getElementById("textInput").value || " ";
@@ -678,27 +1008,7 @@ function renderTextCanvas() {
   const maxW = PRINTER_WIDTH - padX * 2;
   const fontStr = `${bold ? "bold " : ""}${fontSize}px sans-serif`;
 
-  ctx.font = fontStr;
-  const lines = [];
-  for (const rawLine of text.split("\n")) {
-    if (!rawLine.trim()) {
-      lines.push("");
-      continue;
-    }
-    const words = rawLine.split(" ");
-    let current = "";
-    for (const w of words) {
-      const test = current ? `${current} ${w}` : w;
-      if (ctx.measureText(test).width <= maxW) {
-        current = test;
-      } else {
-        if (current) lines.push(current);
-        current = w;
-      }
-    }
-    if (current) lines.push(current);
-  }
-
+  const lines = wrapTextLines(text, maxW, fontStr);
   const lineHeight = Math.round(fontSize * 1.25);
   canvas.width = PRINTER_WIDTH;
   canvas.height = Math.max(32, padY * 2 + lines.length * lineHeight);
@@ -707,6 +1017,7 @@ function renderTextCanvas() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#000000";
   ctx.font = fontStr;
+  ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
   lines.forEach((line, idx) => {
@@ -738,37 +1049,73 @@ function renderImageCanvas() {
   document.getElementById("previewLabel").textContent = `Live Preview: Image (${canvas.width}x${canvas.height}px)`;
 }
 
-// Render battery slip to canvas
-function renderBatterySlipCanvas(pct) {
+// Render Self-Test / Diagnostics Slip (Battery Icon + Printhead Temp + BLE Signal Strength)
+function renderSelfTestCanvas() {
+  const pct = printerHealth.batteryPct;
+  const tempStr = printerHealth.temperature !== null
+    ? `${printerHealth.temperature}°C`
+    : (printerHealth.overtemp ? "OVERHEAT" : "Normal (Sensor N/A)");
+  const sigStr = computeSignalSummary();
+  const devName = (bleDevice && bleDevice.name) ? bleDevice.name : "MXW01";
+
   canvas.width = PRINTER_WIDTH;
-  canvas.height = 220;
+  canvas.height = 330;
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#000000";
   ctx.strokeStyle = "#000000";
+  ctx.textBaseline = "top";
 
+  // Header
   ctx.font = "bold 26px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("MXW01 BATTERY", PRINTER_WIDTH / 2, 34);
+  ctx.fillText("MXW01 SELF-TEST", PRINTER_WIDTH / 2, 10);
 
-  const batW = 200, batH = 74;
+  ctx.fillRect(14, 44, PRINTER_WIDTH - 28, 3);
+
+  // Battery Icon
+  const batW = 190, batH = 66;
   const batX = (PRINTER_WIDTH - batW) / 2 - 6;
-  const batY = 54;
-  ctx.lineWidth = 6;
+  const batY = 58;
+  ctx.lineWidth = 5;
   ctx.strokeRect(batX, batY, batW, batH);
+  ctx.fillRect(batX + batW, batY + (batH - 30) / 2, 12, 30);
 
-  ctx.fillRect(batX + batW, batY + (batH - 34) / 2, 14, 34);
-
-  const pad = 11;
-  const maxFill = batW - pad * 2;
-  const fillW = Math.round(maxFill * (Math.max(0, Math.min(100, pct)) / 100));
-  if (fillW > 0) {
-    ctx.fillRect(batX + pad, batY + pad, fillW, batH - pad * 2);
+  if (pct !== null) {
+    const pad = 10;
+    const maxFill = batW - pad * 2;
+    const fillW = Math.round(maxFill * (Math.max(0, Math.min(100, pct)) / 100));
+    if (fillW > 0) {
+      ctx.fillRect(batX + pad, batY + pad, fillW, batH - pad * 2);
+    }
   }
 
-  ctx.font = "bold 44px sans-serif";
-  ctx.fillText(`${pct}%`, PRINTER_WIDTH / 2, 182);
+  ctx.font = "bold 36px sans-serif";
+  ctx.fillText(pct !== null ? `${pct}%` : "N/A", PRINTER_WIDTH / 2, 134);
+
+  ctx.fillRect(14, 180, PRINTER_WIDTH - 28, 2);
+
+  // Diagnostics rows (Device, Head Temp, BLE Signal, Density)
   ctx.textAlign = "left";
+  ctx.font = "bold 21px sans-serif";
+  let y = 192;
+  const rows = [
+    ["Printer:", devName],
+    ["Head Temp:", tempStr],
+    ["BLE Signal:", sigStr],
+    ["Heat Level:", `${intensitySlider.value}%`]
+  ];
+
+  rows.forEach(([k, v]) => {
+    ctx.fillText(k, 16, y);
+    ctx.textAlign = "right";
+    ctx.fillText(v, PRINTER_WIDTH - 16, y);
+    ctx.textAlign = "left";
+    y += 30;
+  });
+
+  applyThresholdOrDither("none", false, true);
+  document.getElementById("previewLabel").textContent = `Live Preview: Self-Test (${canvas.width}x${canvas.height}px)`;
 }
 
 function applyThresholdOrDither(mode, boostContrast = false, isText = false) {
@@ -992,6 +1339,12 @@ printTextBtn.addEventListener("click", async () => {
   await printCurrentCanvas(feed);
 });
 
+printTodoBtn.addEventListener("click", async () => {
+  renderTodoCanvas();
+  const feed = parseInt(document.getElementById("feedInput").value, 10) || 0;
+  await printCurrentCanvas(feed);
+});
+
 printImgBtn.addEventListener("click", async () => {
   if (!loadedImage) return;
   renderImageCanvas();
@@ -999,14 +1352,11 @@ printImgBtn.addEventListener("click", async () => {
   await printCurrentCanvas(feed);
 });
 
-batteryBtn.addEventListener("click", async () => {
-  setStatus("Reading battery...");
+selfTestBtn.addEventListener("click", async () => {
+  setStatus("Running self-test diagnostics...");
+  await probeSignalStrength();
   await queryPrinterStatus();
-  if (printerHealth.batteryPct === null) {
-    setStatus("Could not read battery status.");
-    return;
-  }
-  renderBatterySlipCanvas(printerHealth.batteryPct);
+  renderSelfTestCanvas();
   await printCurrentCanvas(0);
 });
 
@@ -1018,7 +1368,8 @@ feedBtn.addEventListener("click", async () => {
   await printCurrentCanvas(0);
 });
 
-// Initial preview render
+// Initial setup
+renderTodoUI();
 renderTextCanvas();
 </script>
 </body>
