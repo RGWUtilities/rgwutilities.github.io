@@ -158,7 +158,7 @@
     .raw-debug {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.75rem;
-      color: #64748b;
+      color: #94a3b8;
       margin-top: 6px;
       word-break: break-all;
     }
@@ -170,7 +170,7 @@
     <h1>MXW01 Fun Print</h1>
     <div class="badges">
       <div class="badge" id="stateBadge">State: Offline</div>
-      <div class="badge" id="tempBadge">Temp: --°C</div>
+      <div class="badge" id="tempBadge">Head: Offline</div>
       <div class="badge" id="batteryBadge">Bat: --%</div>
     </div>
   </header>
@@ -273,6 +273,8 @@ let ctrlChar = null;
 let notifyChar = null;
 let dataChar = null;
 let statusPollTimer = null;
+let lastPrintAckCode = null;
+let printAckResolver = null;
 
 let printerHealth = {
   batteryPct: null,
@@ -281,7 +283,6 @@ let printerHealth = {
   overtemp: false,
   lowBattery: false,
   coverOpen: false,
-  stateCode: null,
   stateLabel: "Offline",
   errors: []
 };
@@ -336,7 +337,7 @@ function renderHealthUI() {
   if (!connected) {
     stateBadge.textContent = "State: Offline";
     stateBadge.className = "badge";
-    tempBadge.textContent = "Temp: --°C";
+    tempBadge.textContent = "Head: Offline";
     tempBadge.className = "badge";
     batteryBadge.textContent = "Bat: --%";
     batteryBadge.className = "badge";
@@ -345,24 +346,22 @@ function renderHealthUI() {
     return;
   }
 
-  // State badge
   stateBadge.textContent = `State: ${printerHealth.stateLabel}`;
-  if (printerHealth.errors.length > 0) {
-    stateBadge.className = "badge err";
-  } else {
-    stateBadge.className = "badge ok";
-  }
+  stateBadge.className = printerHealth.errors.length > 0 ? "badge err" : "badge ok";
 
-  // Temperature badge
-  if (printerHealth.temperature !== null) {
+  if (printerHealth.overtemp) {
+    tempBadge.textContent = printerHealth.temperature !== null
+      ? `Head: OVERHEAT (${printerHealth.temperature}°C)`
+      : "Head: OVERHEAT";
+    tempBadge.className = "badge err";
+  } else if (printerHealth.temperature !== null) {
     tempBadge.textContent = `Temp: ${printerHealth.temperature}°C`;
-    tempBadge.className = printerHealth.overtemp ? "badge err" : (printerHealth.temperature >= 55 ? "badge warn" : "badge ok");
+    tempBadge.className = printerHealth.temperature >= 55 ? "badge warn" : "badge ok";
   } else {
-    tempBadge.textContent = "Temp: --°C";
-    tempBadge.className = "badge";
+    tempBadge.textContent = "Head: Normal";
+    tempBadge.className = "badge ok";
   }
 
-  // Battery badge
   if (printerHealth.batteryPct !== null) {
     batteryBadge.textContent = `Bat: ${printerHealth.batteryPct}%`;
     batteryBadge.className = printerHealth.lowBattery ? "badge err" : (printerHealth.batteryPct <= 20 ? "badge warn" : "badge ok");
@@ -371,7 +370,6 @@ function renderHealthUI() {
     batteryBadge.className = "badge";
   }
 
-  // Alert banner for hardware faults
   if (printerHealth.errors.length > 0) {
     errorBanner.textContent = `PRINTER ALERT: ${printerHealth.errors.join(" • ")}`;
     errorBanner.className = "alert-banner visible";
@@ -381,7 +379,6 @@ function renderHealthUI() {
   }
 }
 
-// Dallas/Maxim CRC-8 (Polynomial 0x07)
 function crc8(bytes) {
   let crc = 0;
   for (let i = 0; i < bytes.length; i++) {
@@ -410,108 +407,20 @@ function makeCommand(cmdId, payload = []) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/**
- * Parse MXW01 0xA1 status notification frame:
- * Header: 0x22 0x21 0xA1 0x00 [LEN_LO] [LEN_HI] [PAYLOAD...] [CRC] 0xFF
- * Common MXW01 status payload layout (varies slightly across firmware revisions):
- *   payload[0] / payload[1]: status / error flags or state enum
- *   payload[2]: printhead temperature (°C) or status code
- *   payload[3]: battery percentage (0-100)
- *   payload[4]: paper status (0 = OK, 1 = No Paper) or flags bitmask
- * Also handles asynchronous error push frames if firmware sends status updates mid-job.
- */
-function parseStatusFrame(bytes) {
-  const hexStr = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
-  rawStatusEl.textContent = `Status Frame: ${hexStr}`;
-
-  if (bytes.length < 8 || bytes[0] !== 0x22 || bytes[1] !== 0x21) return;
-
-  const cmd = bytes[2];
-  const payloadLen = bytes[4] | (bytes[5] << 8);
-  const payload = bytes.slice(6, 6 + payloadLen);
-
-  if (cmd !== CMD.GET_STATUS && cmd !== CMD.PRINT_COMPLETE) return;
-  if (payload.length === 0) return;
-
-  // 1. Extract Battery % (usually payload[3], fallback to nearby 0-100 byte)
-  let bat = null;
-  for (const idx of [3, 4, 2, 1]) {
-    if (idx < payload.length && payload[idx] >= 0 && payload[idx] <= 100) {
-      if (payload[idx] === 0 && idx + 1 < payload.length && payload[idx + 1] >= 1 && payload[idx + 1] <= 100) {
-        continue;
-      }
-      bat = payload[idx];
-      break;
-    }
-  }
-  if (bat !== null) {
-    printerHealth.batteryPct = bat;
-  }
-
-  // 2. Extract Temperature (°C) if present (typically payload[2] or payload[5] in 15..95°C range)
-  let temp = null;
-  for (const idx of [2, 5, 1]) {
-    if (idx !== 3 && idx < payload.length && payload[idx] >= 15 && payload[idx] <= 95) {
-      temp = payload[idx];
-      break;
-    }
-  }
-  if (temp !== null) {
-    printerHealth.temperature = temp;
-  }
-
-  // 3. Detect State & Fault Flags across MXW01 firmware variants
-  // Variant A: Enum state byte in payload[0] or payload[1]
-  //   0 = Standby, 1 = Printing, 2 = Feeding, 3 = Ejecting, 4 = No Paper, 5 = Overheated, 6 = Low Battery, 7 = Cover Open
-  // Variant B: Bitmask flags in payload[0] / payload[1] / payload[4]
-  //   bit 0 (0x01) = No Paper, bit 1 (0x02) = Overheated, bit 2 (0x04) = Low Battery, bit 3 (0x08) = Cover Open
-  let paperOut = false;
-  let overtemp = false;
-  let lowBattery = false;
-  let coverOpen = false;
-  let stateLabel = "Ready";
-
-  const b0 = payload[0] ?? 0;
-  const b1 = payload[1] ?? 0;
-  const b4 = payload[4] ?? 0;
-
-  // Check explicit state enum values (4=No paper, 5=Overheated, 6=Low battery, 7=Cover open)
-  const stateByte = (b0 >= 1 && b0 <= 7) ? b0 : ((b1 >= 1 && b1 <= 7) ? b1 : 0);
-  if (stateByte === 1) stateLabel = "Printing";
-  else if (stateByte === 2 || stateByte === 3) stateLabel = "Feeding";
-  else if (stateByte === 4) { paperOut = true; stateLabel = "No Paper"; }
-  else if (stateByte === 5) { overtemp = true; stateLabel = "Overheated"; }
-  else if (stateByte === 6) { lowBattery = true; stateLabel = "Low Battery"; }
-  else if (stateByte === 7) { coverOpen = true; stateLabel = "Cover Open"; }
-
-  // Check dedicated paper/error byte at payload[4] (when payload length >= 5 and b4 is 1..7)
-  if (payload.length >= 5) {
-    if (b4 === 1 || (b4 & 0x01) === 1 && b4 < 10) paperOut = true;
-    if (b4 === 2 || (b4 & 0x02) === 2 && b4 < 10) overtemp = true;
-    if (b4 === 4 || (b4 & 0x04) === 4 && b4 < 10) lowBattery = true;
-    if (b4 === 8 || (b4 & 0x08) === 8 && b4 < 16) coverOpen = true;
-  }
-
-  // Check thermal threshold directly (>= 65°C is thermal shutdown on mini printheads)
-  if (printerHealth.temperature !== null && printerHealth.temperature >= 65) {
-    overtemp = true;
-  }
-
-  // Check battery threshold directly
-  if (printerHealth.batteryPct !== null && printerHealth.batteryPct <= 10) {
-    lowBattery = true;
-  }
-
+function applyFaultState(paperOut, overtemp, lowBattery, coverOpen, customErrorMsg = null) {
   const errors = [];
   if (paperOut) errors.push("OUT OF PAPER — Load a roll and close the cover");
   if (coverOpen) errors.push("COVER OPEN — Snap the top lid firmly shut");
   if (overtemp) errors.push(`OVERHEATED (${printerHealth.temperature ?? "High"}°C) — Let printhead cool down`);
   if (lowBattery) errors.push(`LOW BATTERY (${printerHealth.batteryPct ?? "<10"}%) — Charge printer soon`);
+  if (customErrorMsg && errors.length === 0) errors.push(customErrorMsg);
 
+  let stateLabel = "Ready";
   if (paperOut) stateLabel = "No Paper";
   else if (coverOpen) stateLabel = "Cover Open";
   else if (overtemp) stateLabel = "Overheated";
-  else if (lowBattery && errors.length === 1) stateLabel = "Low Battery";
+  else if (lowBattery) stateLabel = "Low Battery";
+  else if (errors.length > 0) stateLabel = "Fault";
 
   printerHealth.paperOut = paperOut;
   printerHealth.overtemp = overtemp;
@@ -526,6 +435,141 @@ function parseStatusFrame(bytes) {
   if (errors.length > 0) {
     setStatus(`Printer error: ${errors[0]}`);
   }
+}
+
+/**
+ * MXW01 Notification Parser:
+ * Handles:
+ *  - 0xA1 (GET_STATUS):
+ *      Standard MXW01 status payload layout (often 6–10 bytes):
+ *      payload[0] / payload[1]: status / error flags or state
+ *      payload[2] / payload[3]: battery % and/or temperature
+ *      payload[6] / payload[7] / payload[8] / payload[9]: extended status flags on newer MXW01 firmware
+ *      Note: On many MXW01 units, payload[6] or payload[7] is 0x01 when paper is out (or 0x00 when OK),
+ *      and payload[7]/payload[8] is 0x01 when overheated!
+ *  - 0xA9 (PRINT_REQUEST ACK):
+ *      payload[0] === 0x00 means accepted; non-zero (e.g. 0x01 / 0x02) means rejected (Out of Paper / Overheated).
+ *  - 0xAA (PRINT_COMPLETE / ASYNC FAULT):
+ *      payload[0] !== 0x00 indicates print aborted due to paper out or overheat.
+ */
+function parseStatusFrame(bytes) {
+  const hexStr = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+  rawStatusEl.textContent = `Status Frame: ${hexStr}`;
+
+  if (bytes.length < 8 || bytes[0] !== 0x22 || bytes[1] !== 0x21) return;
+
+  const cmd = bytes[2];
+  const payloadLen = bytes[4] | (bytes[5] << 8);
+  const payload = bytes.slice(6, 6 + payloadLen);
+
+  // Handle PRINT_REQUEST (0xA9) acknowledgment packet
+  if (cmd === CMD.PRINT_REQUEST) {
+    const ackCode = payload.length > 0 ? payload[0] : 0;
+    lastPrintAckCode = ackCode;
+    if (printAckResolver) {
+      const resolve = printAckResolver;
+      printAckResolver = null;
+      resolve(ackCode);
+    }
+    if (ackCode !== 0) {
+      const isTemp = ackCode === 2 || ackCode === 5;
+      applyFaultState(!isTemp, isTemp, false, false, `Print rejected by printer (code 0x${ackCode.toString(16)})`);
+    }
+    return;
+  }
+
+  // Handle PRINT_COMPLETE / Async Fault Push (0xAA)
+  if (cmd === CMD.PRINT_COMPLETE) {
+    if (payload.length > 0 && payload[0] !== 0) {
+      const code = payload[0];
+      const isTemp = code === 2 || code === 5;
+      applyFaultState(!isTemp, isTemp, false, false, `Print stopped by printer (code 0x${code.toString(16)})`);
+    }
+    return;
+  }
+
+  if (cmd !== CMD.GET_STATUS || payload.length === 0) return;
+
+  // 1. Extract Battery % (usually payload[3], fallback to payload[2] or payload[4])
+  let batIdx = -1;
+  let bat = null;
+  for (const idx of [3, 2, 4, 1]) {
+    if (idx < payload.length && payload[idx] >= 0 && payload[idx] <= 100) {
+      if (payload[idx] === 0 && idx + 1 < payload.length && payload[idx + 1] >= 1 && payload[idx + 1] <= 100) {
+        continue;
+      }
+      bat = payload[idx];
+      batIdx = idx;
+      break;
+    }
+  }
+  if (bat !== null) {
+    printerHealth.batteryPct = bat;
+  }
+
+  // 2. Extract Temperature (°C) if firmware reports a thermistor byte in 18..95°C (excluding battery & flag bytes)
+  let temp = null;
+  for (let i = 0; i < Math.min(payload.length, 6); i++) {
+    if (i === batIdx || i === 0) continue;
+    if (payload[i] >= 18 && payload[i] <= 95) {
+      temp = payload[i];
+      break;
+    }
+  }
+  printerHealth.temperature = temp;
+
+  // 3. Detect Paper Out, Overheat, Low Battery, and Cover Open across MXW01 firmware layouts
+  let paperOut = false;
+  let overtemp = false;
+  let lowBattery = false;
+  let coverOpen = false;
+
+  const b0 = payload[0] ?? 0;
+  const b1 = payload[1] ?? 0;
+
+  // Check state enum in b0 or b1 (4=No paper, 5=Overheated, 6=Low battery, 7=Cover open)
+  for (const sb of [b0, b1]) {
+    if (sb === 4) paperOut = true;
+    else if (sb === 5) overtemp = true;
+    else if (sb === 6) lowBattery = true;
+    else if (sb === 7) coverOpen = true;
+  }
+
+  // Check extended MXW01 status bytes at payload[6..9] (common on 8-to-12-byte MXW01 status packets:
+  // e.g. payload = [00, 00, 00, BAT, 00, 00, PAPER_ERR, TEMP_ERR, ...])
+  if (payload.length >= 7) {
+    if (payload[6] === 1 || payload[6] === 0xFF) paperOut = true;
+    if (payload.length >= 8 && (payload[7] === 1 || payload[7] === 0xFF)) overtemp = true;
+    if (payload.length >= 9 && (payload[8] === 1 || payload[8] === 0xFF)) coverOpen = true;
+  }
+
+  // Check payload[4] / payload[5] boolean error flags when not used as battery %
+  if (payload.length >= 5 && batIdx !== 4) {
+    const f4 = payload[4];
+    if (f4 === 1) paperOut = true;
+    else if (f4 === 2) overtemp = true;
+    else if (f4 === 4) lowBattery = true;
+    else if (f4 === 8) coverOpen = true;
+    else if (f4 > 0 && f4 < 16) {
+      if (f4 & 0x01) paperOut = true;
+      if (f4 & 0x02) overtemp = true;
+      if (f4 & 0x04) lowBattery = true;
+      if (f4 & 0x08) coverOpen = true;
+    }
+  }
+  if (payload.length >= 6 && batIdx !== 5 && payload[5] === 1) {
+    // On some 6-byte MXW01 packets, payload[4]=overtemp/err and payload[5]=paper_out
+    paperOut = true;
+  }
+
+  if (printerHealth.temperature !== null && printerHealth.temperature >= 65) {
+    overtemp = true;
+  }
+  if (printerHealth.batteryPct !== null && printerHealth.batteryPct <= 10) {
+    lowBattery = true;
+  }
+
+  applyFaultState(paperOut, overtemp, lowBattery, coverOpen);
 }
 
 function onNotification(event) {
@@ -543,13 +587,27 @@ async function queryPrinterStatus() {
   }
 }
 
+function waitForPrintAck(timeoutMs = 800) {
+  lastPrintAckCode = null;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      printAckResolver = null;
+      resolve(null);
+    }, timeoutMs);
+    printAckResolver = (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    };
+  });
+}
+
 function startStatusPolling() {
   stopStatusPolling();
   statusPollTimer = setInterval(() => {
     if (!isBusy && ctrlChar && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
       queryPrinterStatus();
     }
-  }, 6000);
+  }, 5000);
 }
 
 function stopStatusPolling() {
@@ -591,7 +649,6 @@ connectBtn.addEventListener("click", async () => {
         overtemp: false,
         lowBattery: false,
         coverOpen: false,
-        stateCode: null,
         stateLabel: "Offline",
         errors: []
       };
@@ -620,6 +677,8 @@ connectBtn.addEventListener("click", async () => {
       console.warn("Notify setup skipped:", e);
     }
 
+    printerHealth.stateLabel = "Ready";
+    renderHealthUI();
     await queryPrinterStatus();
     startStatusPolling();
 
@@ -819,7 +878,6 @@ async function printCurrentCanvas(feedLines = 0) {
   isBusy = true;
   updateButtons();
   try {
-    // Pre-flight hardware check for paper out / overtemp / cover open
     setStatus("Checking printer health...");
     await queryPrinterStatus();
     if (printerHealth.paperOut || printerHealth.overtemp || printerHealth.coverOpen) {
@@ -855,6 +913,7 @@ async function printCurrentCanvas(feedLines = 0) {
     await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.INIT, [0x00]));
     await sleep(50);
 
+    const ackPromise = waitForPrintAck(700);
     await ctrlChar.writeValueWithoutResponse(
       makeCommand(CMD.PRINT_REQUEST, [
         totalLines & 0xFF,
@@ -863,14 +922,25 @@ async function printCurrentCanvas(feedLines = 0) {
         0x00
       ])
     );
-    await sleep(50);
+
+    const ackCode = await ackPromise;
+    if (ackCode !== null && ackCode !== 0) {
+      setStatus(`Print rejected by printer: ${printerHealth.errors[0] || "Out of Paper / Fault"}`);
+      return;
+    }
+    if (printerHealth.paperOut || printerHealth.overtemp || printerHealth.coverOpen) {
+      setStatus(`Aborted: ${printerHealth.errors[0]}`);
+      return;
+    }
 
     setStatus(`Printing ${totalLines} lines...`);
     for (let l = 0; l < totalLines; l++) {
-      // Stop immediately if printer pushes a paper-out or overtemp fault mid-print
       if (printerHealth.paperOut || printerHealth.overtemp || printerHealth.coverOpen) {
         setStatus(`Stopped mid-print: ${printerHealth.errors[0]}`);
         return;
+      }
+      if (l > 0 && l % 60 === 0) {
+        await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.GET_STATUS, [0x00]));
       }
       const offset = l * PRINTER_WIDTH_BYTES;
       await dataChar.writeValueWithoutResponse(raster.slice(offset, offset + 24));
