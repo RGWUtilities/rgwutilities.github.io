@@ -356,6 +356,7 @@ let dataChar = null;
 let statusPollTimer = null;
 let lastPrintAckCode = null;
 let printAckResolver = null;
+let statusReplyResolver = null;
 
 let printerHealth = {
   batteryPct: null,
@@ -520,6 +521,20 @@ function makeCommand(cmdId, payload = []) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function waitForPrintAck(timeoutMs = 700) {
+  lastPrintAckCode = null;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      printAckResolver = null;
+      resolve(null);
+    }, timeoutMs);
+    printAckResolver = (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    };
+  });
+}
+
 function applyFaultState(paperOut, overtemp, lowBattery, coverOpen, customErrorMsg = null) {
   const errors = [];
   if (paperOut) errors.push("OUT OF PAPER — Load a roll and close the cover");
@@ -549,8 +564,6 @@ function applyFaultState(paperOut, overtemp, lowBattery, coverOpen, customErrorM
     setStatus(`Printer error: ${errors[0]}`);
   }
 }
-
-let statusReplyResolver = null;
 
 function parseStatusFrame(bytes) {
   const hexStr = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
@@ -654,7 +667,6 @@ function onNotification(event) {
   parseStatusFrame(val);
 }
 
-// Measure BLE round-trip latency and optionally read RSSI if supported by Chrome flags
 async function probeSignalStrength() {
   if (!bleDevice) return;
   if (typeof bleDevice.watchAdvertisements === "function") {
@@ -874,7 +886,6 @@ document.getElementById("todoClearDoneBtn").addEventListener("click", () => {
   renderTodoCanvas();
 });
 
-// Helper to wrap text onto lines for canvas
 function wrapTextLines(text, maxWidth, fontStr) {
   ctx.font = fontStr;
   const out = [];
@@ -899,7 +910,6 @@ function wrapTextLines(text, maxWidth, fontStr) {
   return out;
 }
 
-// Render To-Do List Receipt to 384px Canvas
 function renderTodoCanvas() {
   previewMode = "todo";
   const title = (document.getElementById("todoTitleInput").value || "TO-DO LIST").trim().toUpperCase();
@@ -936,7 +946,6 @@ function renderTodoCanvas() {
   ctx.fillStyle = "#000000";
   ctx.strokeStyle = "#000000";
 
-  // Header Title
   ctx.font = "bold 28px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
@@ -955,7 +964,6 @@ function renderTodoCanvas() {
     y += 24;
   }
 
-  // Divider bar
   ctx.fillRect(padX, y, PRINTER_WIDTH - padX * 2, 3);
   y += 14;
 
@@ -966,12 +974,10 @@ function renderTodoCanvas() {
     ctx.fillText("(No tasks)", padX, y);
   } else {
     wrappedItems.forEach((wi) => {
-      // Draw checkbox
       ctx.lineWidth = 3;
       ctx.strokeRect(padX, y + 3, boxSize, boxSize);
 
       if (wi.done) {
-        // Draw crisp checkmark inside box
         ctx.beginPath();
         ctx.moveTo(padX + 4, y + 14);
         ctx.lineTo(padX + 10, y + 20);
@@ -997,7 +1003,6 @@ function renderTodoCanvas() {
   document.getElementById("previewLabel").textContent = `Live Preview: To-Do List (${canvas.width}x${canvas.height}px)`;
 }
 
-// Render wrapped plain text to canvas
 function renderTextCanvas() {
   previewMode = "text";
   const text = document.getElementById("textInput").value || " ";
@@ -1028,7 +1033,6 @@ function renderTextCanvas() {
   document.getElementById("previewLabel").textContent = `Live Preview: Text (${canvas.width}x${canvas.height}px)`;
 }
 
-// Render uploaded photo to canvas
 function renderImageCanvas() {
   if (!loadedImage) return;
   previewMode = "image";
@@ -1049,7 +1053,6 @@ function renderImageCanvas() {
   document.getElementById("previewLabel").textContent = `Live Preview: Image (${canvas.width}x${canvas.height}px)`;
 }
 
-// Render Self-Test / Diagnostics Slip (Battery Icon + Printhead Temp + BLE Signal Strength)
 function renderSelfTestCanvas() {
   const pct = printerHealth.batteryPct;
   const tempStr = printerHealth.temperature !== null
@@ -1066,14 +1069,12 @@ function renderSelfTestCanvas() {
   ctx.strokeStyle = "#000000";
   ctx.textBaseline = "top";
 
-  // Header
   ctx.font = "bold 26px sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("MXW01 SELF-TEST", PRINTER_WIDTH / 2, 10);
 
   ctx.fillRect(14, 44, PRINTER_WIDTH - 28, 3);
 
-  // Battery Icon
   const batW = 190, batH = 66;
   const batX = (PRINTER_WIDTH - batW) / 2 - 6;
   const batY = 58;
@@ -1095,7 +1096,6 @@ function renderSelfTestCanvas() {
 
   ctx.fillRect(14, 180, PRINTER_WIDTH - 28, 2);
 
-  // Diagnostics rows (Device, Head Temp, BLE Signal, Density)
   ctx.textAlign = "left";
   ctx.font = "bold 21px sans-serif";
   let y = 192;
