@@ -240,7 +240,9 @@
       <button id="connectBtn" class="green">Connect Printer</button>
       <button id="selfTestBtn" class="secondary" disabled>Print Self-Test</button>
       <button id="statusBtn" class="secondary" disabled>Check Status</button>
-      <button id="feedBtn" class="secondary" disabled>Feed +25</button>
+      <button id="feedBtn" class="secondary" disabled>Feed</button>
+      <button id="retractBtn" class="secondary" data-p>Retract</button>
+      <label>Steps <input type="number" id="stepInput" value="5" min="1" max="100" style="width:60px"></label>
     </div>
     <div class="row" style="margin-top: 10px;">
       <label>Heat Darkness:
@@ -264,7 +266,8 @@
   <div class="card">
     <div class="tabs">
       <button class="tab-btn active" data-tab="text">Text</button>
-      <button class="tab-btn" data-tab="todo">To-Do List</button>
+      <button class="tab-btn" data-tab="todo">Checklist</button>
+      <button class="tab-btn" data-tab="page">Page</button>
       <button class="tab-btn" data-tab="image">Photo / Image</button>
     </div>
 
@@ -279,27 +282,26 @@
 - Item 2</textarea>
       <div class="row">
         <button id="printTextBtn" disabled>Print Text</button>
+        <button id="qText" class="secondary">Add to queue</button>
         <button id="previewTextBtn" class="secondary">Preview Text</button>
         <button id="clearTextBtn" class="secondary">Clear</button>
       </div>
     </div>
 
-    <!-- Tab 2: Interactive To-Do List -->
     <div class="tab-panel" id="tab-todo">
-      <div class="row" style="margin-bottom: 8px;">
-        <input type="text" id="todoTitleInput" value="TO-DO LIST" placeholder="List header title..." style="flex:1;" />
-        <label><input type="checkbox" id="todoDateCheck" checked /> Date</label>
-      </div>
-      <div class="row">
-        <input type="text" id="todoNewInput" placeholder="Add a task and press Enter..." style="flex:1;" />
-        <button id="todoAddBtn" class="secondary">Add</button>
-      </div>
-      <div class="todo-list" id="todoListContainer"></div>
-      <div class="row" style="margin-top: 8px;">
-        <button id="printTodoBtn" disabled>Print To-Do List</button>
-        <button id="previewTodoBtn" class="secondary">Preview List</button>
-        <button id="todoClearDoneBtn" class="secondary small-btn">Clear Checked</button>
-      </div>
+      <div class="row"><input type="text" id="clTitle" style="flex:1"><label><input type="checkbox" id="clDate" checked> Date</label></div>
+      <div class="row" style="margin-top:8px"><input type="text" id="clNew" placeholder="Add a task, press Enter" style="flex:1"><button id="clAdd" class="secondary">Add</button></div>
+      <div class="todo-list" id="clList"></div>
+      <div class="row"><button id="clPrint">Print checklist</button><button id="clSave" class="green">Save checks to paper</button><button id="clDiscard" class="red">Discard</button></div>
+      <div class="status" id="clInfo"></div>
+      <div class="row" style="margin-top:8px"><button id="clCal" class="secondary small-btn" data-p>Calibrate retract</button><label>Shift ticks (dots) <input type="number" id="clNudge" value="0" style="width:64px"></label></div>
+    </div>
+
+    <div class="tab-panel" id="tab-page">
+      <div class="row"><button id="pgText" class="secondary" draggable="true">+ Text box</button><label class="secondary">+ Image <input type="file" id="pgFile" accept="image/*" multiple></label></div>
+      <p style="color:var(--muted);font-size:.85rem">Drag the text button or image files onto the preview below. Drag items to move them; drag the square corner to resize.</p>
+      <textarea id="pgEdit" placeholder="Select a text box to edit it" disabled></textarea>
+      <div class="row"><label>Size <input type="number" id="pgSize" value="28" min="14" max="96" style="width:62px"></label><button id="pgDel" class="secondary">Delete item</button><button id="pgQueue" class="secondary">Add to queue</button><button id="pgPrint" data-p>Print page</button></div>
     </div>
 
     <!-- Tab 3: Image Print -->
@@ -317,10 +319,14 @@
       </div>
       <div class="row">
         <button id="printImgBtn" disabled>Print Image</button>
+        <button id="qImg" class="secondary">Add to queue</button>
         <button id="previewImgBtn" class="secondary" disabled>Preview Image</button>
       </div>
     </div>
   </div>
+
+  <div class="card"><div class="card-title">Print queue</div><div id="qList" class="todo-list"></div>
+    <div class="row"><button id="qPrint" data-p>Print queue</button><button id="qClear" class="secondary">Clear queue</button></div></div>
 
   <!-- Live 384px Thermal Preview -->
   <div class="card">
@@ -372,12 +378,6 @@ let printerHealth = {
   errors: []
 };
 
-let todoItems = [
-  { text: "Charge MXW01 printer", done: true },
-  { text: "Buy thermal paper rolls", done: false },
-  { text: "Test To-Do list print", done: false }
-];
-
 let loadedImage = null;
 let previewMode = "text";
 let isBusy = false;
@@ -395,7 +395,6 @@ const selfTestBtn = document.getElementById("selfTestBtn");
 const statusBtn = document.getElementById("statusBtn");
 const feedBtn = document.getElementById("feedBtn");
 const printTextBtn = document.getElementById("printTextBtn");
-const printTodoBtn = document.getElementById("printTodoBtn");
 const printImgBtn = document.getElementById("printImgBtn");
 const previewImgBtn = document.getElementById("previewImgBtn");
 const intensitySlider = document.getElementById("intensitySlider");
@@ -421,7 +420,9 @@ function updateButtons() {
   statusBtn.disabled = !connected || isBusy;
   feedBtn.disabled = !connected || isBusy || blockedByError;
   printTextBtn.disabled = !connected || isBusy || blockedByError;
-  printTodoBtn.disabled = !connected || isBusy || blockedByError || todoItems.length === 0;
+  const off = !connected || isBusy || blockedByError;
+  document.querySelectorAll("[data-p]").forEach((b) => (b.disabled = off));
+  if (window.clButtons) clButtons(off);
   printImgBtn.disabled = !connected || isBusy || !loadedImage || blockedByError;
   previewImgBtn.disabled = !loadedImage;
 }
@@ -576,94 +577,22 @@ function parseStatusFrame(bytes) {
   const payload = bytes.slice(6, 6 + payloadLen);
 
   if (cmd === CMD.PRINT_REQUEST) {
-    const ackCode = payload.length > 0 ? payload[0] : 0;
-    lastPrintAckCode = ackCode;
-    if (printAckResolver) {
-      const resolve = printAckResolver;
-      printAckResolver = null;
-      resolve(ackCode);
-    }
-    if (ackCode !== 0) {
-      const genuinelyHot = printerHealth.temperature !== null && printerHealth.temperature >= 60;
-      const isTemp = genuinelyHot || ackCode === 5 || ackCode === 0x05;
-      applyFaultState(!isTemp, isTemp, false, false, `Print rejected by printer (code 0x${ackCode.toString(16)})`);
-    }
+    if (printAckResolver) { const r = printAckResolver; printAckResolver = null; r(payload[0] || 0); }
     return;
   }
-
-  if (cmd === CMD.PRINT_COMPLETE) {
-    if (payload.length > 0 && payload[0] !== 0) {
-      const code = payload[0];
-      const genuinelyHot = printerHealth.temperature !== null && printerHealth.temperature >= 60;
-      const isTemp = genuinelyHot || code === 5 || code === 0x05;
-      applyFaultState(!isTemp, isTemp, false, false, `Print stopped by printer (code 0x${code.toString(16)})`);
-    }
-    return;
-  }
-
-  if (cmd !== CMD.GET_STATUS || payload.length === 0) return;
-
-  if (statusReplyResolver) {
-    const res = statusReplyResolver;
-    statusReplyResolver = null;
-    res();
-  }
-
-  // 1. Extract Battery %
-  let batIdx = -1;
-  let bat = null;
-  for (const idx of [3, 2, 4, 1]) {
-    if (idx < payload.length && payload[idx] >= 0 && payload[idx] <= 100) {
-      if (payload[idx] === 0 && idx + 1 < payload.length && payload[idx + 1] >= 1 && payload[idx + 1] <= 100) {
-        continue;
-      }
-      bat = payload[idx];
-      batIdx = idx;
-      break;
-    }
-  }
-  if (bat !== null) {
-    printerHealth.batteryPct = bat;
-  }
-
-  // 2. Extract Temperature (°C)
-  let temp = null;
-  for (let i = 0; i < payload.length; i++) {
-    if (i === batIdx || i === 0) continue;
-    if (payload[i] >= 15 && payload[i] <= 95) {
-      temp = payload[i];
-      break;
-    }
-  }
-  printerHealth.temperature = temp;
-
-  // 3. Detect Faults strictly from MXW01 primary status byte payload[0]
-  let paperOut = false;
-  let overtemp = false;
-  let lowBattery = false;
-  let coverOpen = false;
-
-  const stateByte = payload[0] ?? 0;
-  if (stateByte === 4) paperOut = true;
-  else if (stateByte === 5) overtemp = true;
-  else if (stateByte === 6) lowBattery = true;
-  else if (stateByte === 7) coverOpen = true;
-
-  if (payload.length >= 8 && batIdx < 6 && payload[7] === 1 && stateByte !== 0) {
-    overtemp = true;
-  }
-  if (temp !== null && temp >= 65) {
-    overtemp = true;
-  }
-  if (printerHealth.batteryPct !== null && printerHealth.batteryPct <= 10) {
-    lowBattery = true;
-  }
-
-  applyFaultState(paperOut, overtemp, lowBattery, coverOpen);
+  if (cmd === CMD.PRINT_COMPLETE) { if (doneResolver) doneResolver(); return; }
+  if (cmd !== CMD.GET_STATUS || payload.length < 5) return;
+  activity = payload[0];
+  printerHealth.batteryPct = payload[3] <= 100 ? payload[3] : null;
+  printerHealth.temperature = payload[4];
+  const code = payload.length > 7 && payload[6] !== 0 ? payload[7] : 0;
+  const low = code === 8;
+  applyFaultState(code === 1 || code === 9, code === 4, low, false, code ? `Printer error code ${code}` : null);
+  if (statusReplyResolver) { const r = statusReplyResolver; statusReplyResolver = null; r(); }
 }
 
 function onNotification(event) {
-  const val = new Uint8Array(event.target.value.buffer);
+  const val = new Uint8Array(event.target.value.buffer, event.target.value.byteOffset, event.target.value.byteLength);
   parseStatusFrame(val);
 }
 
@@ -747,7 +676,7 @@ connectBtn.addEventListener("click", async () => {
       optionalServices: [SERVICE_UUID, SERVICE_UUID_ALT]
     });
 
-    bleDevice.addEventListener("gattserverdisconnected", () => {
+    bleDevice.ongattserverdisconnected = () => {
       stopStatusPolling();
       ctrlChar = null;
       notifyChar = null;
@@ -769,7 +698,7 @@ connectBtn.addEventListener("click", async () => {
       renderHealthUI();
       setStatus("Disconnected.");
       updateButtons();
-    });
+    };
 
     setStatus("Connecting GATT...");
     const server = await bleDevice.gatt.connect();
@@ -816,74 +745,12 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     const tab = btn.dataset.tab;
     document.getElementById(`tab-${tab}`).classList.add("active");
     if (tab === "text") renderTextCanvas();
-    else if (tab === "todo") renderTodoCanvas();
+    else if (tab === "todo") renderList();
     else if (tab === "image" && loadedImage) renderImageCanvas();
+    else if (tab === "page") renderPage();
+    previewMode = tab;
+    canvas.style.touchAction = tab === "page" ? "none" : "auto";
   });
-});
-
-// --- To-Do List Interactive UI ---
-function renderTodoUI() {
-  const container = document.getElementById("todoListContainer");
-  container.innerHTML = "";
-  todoItems.forEach((item, index) => {
-    const row = document.createElement("div");
-    row.className = `todo-item ${item.done ? "done" : ""}`;
-
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.checked = item.done;
-    cb.addEventListener("change", () => {
-      todoItems[index].done = cb.checked;
-      renderTodoUI();
-      renderTodoCanvas();
-    });
-
-    const label = document.createElement("span");
-    label.textContent = item.text;
-
-    const delBtn = document.createElement("button");
-    delBtn.textContent = "✕";
-    delBtn.className = "secondary small-btn";
-    delBtn.style.padding = "4px 8px";
-    delBtn.addEventListener("click", () => {
-      todoItems.splice(index, 1);
-      renderTodoUI();
-      renderTodoCanvas();
-      updateButtons();
-    });
-
-    row.appendChild(cb);
-    row.appendChild(label);
-    row.appendChild(delBtn);
-    container.appendChild(row);
-  });
-  updateButtons();
-}
-
-function addTodoItem() {
-  const input = document.getElementById("todoNewInput");
-  const val = input.value.trim();
-  if (!val) return;
-  todoItems.push({ text: val, done: false });
-  input.value = "";
-  renderTodoUI();
-  renderTodoCanvas();
-}
-
-document.getElementById("todoAddBtn").addEventListener("click", addTodoItem);
-document.getElementById("todoNewInput").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    addTodoItem();
-  }
-});
-document.getElementById("todoTitleInput").addEventListener("input", renderTodoCanvas);
-document.getElementById("todoDateCheck").addEventListener("change", renderTodoCanvas);
-document.getElementById("previewTodoBtn").addEventListener("click", renderTodoCanvas);
-document.getElementById("todoClearDoneBtn").addEventListener("click", () => {
-  todoItems = todoItems.filter((item) => !item.done);
-  renderTodoUI();
-  renderTodoCanvas();
 });
 
 function wrapTextLines(text, maxWidth, fontStr) {
@@ -894,113 +761,20 @@ function wrapTextLines(text, maxWidth, fontStr) {
       out.push("");
       continue;
     }
-    const words = rawLine.split(" ");
     let current = "";
-    for (const w of words) {
+    for (const w of rawLine.split(" ")) {
       const test = current ? `${current} ${w}` : w;
-      if (ctx.measureText(test).width <= maxWidth) {
-        current = test;
-      } else {
-        if (current) out.push(current);
-        current = w;
+      if (ctx.measureText(test).width <= maxWidth) { current = test; continue; }
+      if (current) out.push(current);
+      current = "";
+      for (const ch of w) {
+        if (current && ctx.measureText(current + ch).width > maxWidth) { out.push(current); current = ""; }
+        current += ch;
       }
     }
     if (current) out.push(current);
   }
   return out;
-}
-
-function renderTodoCanvas() {
-  previewMode = "todo";
-  const title = (document.getElementById("todoTitleInput").value || "TO-DO LIST").trim().toUpperCase();
-  const showDate = document.getElementById("todoDateCheck").checked;
-  const padX = 12;
-  const itemFont = "bold 24px sans-serif";
-  const lineHeight = 32;
-  const boxSize = 22;
-  const textStartX = padX + boxSize + 12;
-  const maxTextW = PRINTER_WIDTH - textStartX - padX;
-
-  const wrappedItems = todoItems.map((item) => ({
-    done: item.done,
-    lines: wrapTextLines(item.text, maxTextW, itemFont)
-  }));
-
-  let headerH = 54;
-  if (showDate) headerH += 24;
-
-  let bodyH = 12;
-  if (wrappedItems.length === 0) {
-    bodyH += 40;
-  } else {
-    wrappedItems.forEach((wi) => {
-      bodyH += Math.max(1, wi.lines.length) * lineHeight + 12;
-    });
-  }
-
-  canvas.width = PRINTER_WIDTH;
-  canvas.height = headerH + bodyH + 10;
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#000000";
-  ctx.strokeStyle = "#000000";
-
-  ctx.font = "bold 28px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  ctx.fillText(title, PRINTER_WIDTH / 2, 10);
-
-  let y = 44;
-  if (showDate) {
-    const dateStr = new Date().toLocaleDateString(undefined, {
-      weekday: "short",
-      year: "numeric",
-      month: "short",
-      day: "numeric"
-    });
-    ctx.font = "bold 18px sans-serif";
-    ctx.fillText(dateStr, PRINTER_WIDTH / 2, y);
-    y += 24;
-  }
-
-  ctx.fillRect(padX, y, PRINTER_WIDTH - padX * 2, 3);
-  y += 14;
-
-  ctx.textAlign = "left";
-  ctx.font = itemFont;
-
-  if (wrappedItems.length === 0) {
-    ctx.fillText("(No tasks)", padX, y);
-  } else {
-    wrappedItems.forEach((wi) => {
-      ctx.lineWidth = 3;
-      ctx.strokeRect(padX, y + 3, boxSize, boxSize);
-
-      if (wi.done) {
-        ctx.beginPath();
-        ctx.moveTo(padX + 4, y + 14);
-        ctx.lineTo(padX + 10, y + 20);
-        ctx.lineTo(padX + 19, y + 7);
-        ctx.lineWidth = 3.5;
-        ctx.stroke();
-      }
-
-      wi.lines.forEach((line, lIdx) => {
-        const lineY = y + lIdx * lineHeight;
-        ctx.fillText(line, textStartX, lineY);
-        if (wi.done && line.length > 0) {
-          const tw = ctx.measureText(line).width;
-          ctx.fillRect(textStartX, lineY + 13, tw, 2.5);
-        }
-      });
-
-      y += Math.max(1, wi.lines.length) * lineHeight + 12;
-    });
-  }
-
-  applyThresholdOrDither("none", false, true);
-  document.getElementById("previewLabel").textContent = `Live Preview: To-Do List (${canvas.width}x${canvas.height}px)`;
 }
 
 function renderTextCanvas() {
@@ -1192,96 +966,51 @@ function applyThresholdOrDither(mode, boostContrast = false, isText = false) {
   ctx.putImageData(imgData, 0, 0);
 }
 
-// Convert current 384px monochrome canvas into packed 1-bit rows & stream over BLE
-async function printCurrentCanvas(feedLines = 0) {
-  if (!ctrlChar || !dataChar) return;
-
-  isBusy = true;
-  updateButtons();
-  try {
-    setStatus("Checking printer health...");
-    await queryPrinterStatus();
-    if (printerHealth.overtemp) {
-      setStatus(`Aborted: ${printerHealth.errors.join(" | ")}`);
-      return;
-    }
-
-    const w = canvas.width;
-    const h = canvas.height;
-    const totalLines = h + feedLines;
-    const imgData = ctx.getImageData(0, 0, w, h).data;
-
-    const raster = new Uint8Array(totalLines * PRINTER_WIDTH_BYTES);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x += 8) {
-        let byte = 0;
-        for (let bit = 0; bit < 8; bit++) {
-          const pxIdx = (y * w + (x + bit)) * 4;
-          if (imgData[pxIdx] === 0) {
-            byte |= (1 << bit);
-          }
-        }
-        raster[y * PRINTER_WIDTH_BYTES + (x >> 3)] = byte;
-      }
-    }
-
-    const heatLevel = Math.max(1, Math.min(100, parseInt(intensitySlider.value, 10) || 90));
-
-    setStatus(`Setting heat (${heatLevel}) & initializing...`);
-    await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.SET_INTENSITY, [heatLevel]));
-    await sleep(40);
-
-    await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.INIT, [0x00]));
-    await sleep(50);
-
-    const ackPromise = waitForPrintAck(700);
-    await ctrlChar.writeValueWithoutResponse(
-      makeCommand(CMD.PRINT_REQUEST, [
-        totalLines & 0xFF,
-        (totalLines >> 8) & 0xFF,
-        PRINTER_WIDTH_BYTES,
-        0x00
-      ])
-    );
-
-    const ackCode = await ackPromise;
-    if (ackCode !== null && ackCode !== 0) {
-      setStatus(`Print rejected by printer: ${printerHealth.errors[0] || "Out of Paper / Fault"}`);
-      return;
-    }
-    if (printerHealth.paperOut || printerHealth.overtemp || printerHealth.coverOpen) {
-      setStatus(`Aborted: ${printerHealth.errors[0]}`);
-      return;
-    }
-
-    setStatus(`Printing ${totalLines} lines...`);
-    for (let l = 0; l < totalLines; l++) {
-      if (printerHealth.paperOut || printerHealth.overtemp || printerHealth.coverOpen) {
-        setStatus(`Stopped mid-print: ${printerHealth.errors[0]}`);
-        return;
-      }
-      if (l > 0 && l % 60 === 0) {
-        await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.GET_STATUS, [0x00]));
-      }
-      const offset = l * PRINTER_WIDTH_BYTES;
-      await dataChar.writeValueWithoutResponse(raster.slice(offset, offset + 24));
-      await dataChar.writeValueWithoutResponse(raster.slice(offset + 24, offset + 48));
-      await sleep(14);
-    }
-
-    await ctrlChar.writeValueWithoutResponse(makeCommand(CMD.FLUSH, [0x00]));
-    await sleep(Math.max(2000, totalLines * 15));
-    await queryPrinterStatus();
-    if (printerHealth.errors.length === 0) {
-      setStatus("Print complete!");
-    }
-  } catch (err) {
-    setStatus(`Print error: ${err.message}`);
-  } finally {
-    isBusy = false;
-    updateButtons();
+// Snapshot a 384px canvas and stream it. Returns true when the whole job was sent.
+async function sendJob(src, feedLines = 0, overprint = false) {
+  if (!ctrlChar || !dataChar) return false;
+  const h = src.height, total = Math.max(90, h + feedLines); // firmware needs 90+ rows
+  const img = src.getContext("2d").getImageData(0, 0, PRINTER_WIDTH, h).data;
+  const raster = new Uint8Array(total * PRINTER_WIDTH_BYTES);
+  for (let i = 0; i < PRINTER_WIDTH * h; i++) if (img[i * 4] < 128) raster[i >> 3] |= 1 << (i & 7);
+  await queryPrinterStatus();
+  if (printerHealth.paperOut || printerHealth.overtemp) return false;
+  const send = (c, p) => ctrlChar.writeValueWithoutResponse(makeCommand(c, p));
+  await send(CMD.SET_INTENSITY, [Math.max(1, Math.min(100, +intensitySlider.value || 90))]);
+  await sleep(40);
+  await send(CMD.INIT, [0]); await sleep(50);
+  const ack = waitForPrintAck(1500);
+  await send(CMD.PRINT_REQUEST, [total & 255, total >> 8, PRINTER_WIDTH_BYTES, 0]);
+  if (await ack) { setStatus("The printer refused the job. Check paper and temperature."); return false; }
+  if (!overprint && list.p) { list.p.pos += total; save(); }
+  setStatus(`Printing ${total} lines...`);
+  for (let l = 0; l < total; l++) {
+    if (printerHealth.paperOut || printerHealth.overtemp) return false;
+    await dataChar.writeValueWithoutResponse(raster.slice(l * 48, l * 48 + 48));
+    await sleep(14);
   }
+  const done = new Promise((r) => { doneResolver = r; setTimeout(r, 3000 + total * 20); });
+  await send(CMD.FLUSH, [0]);
+  await done; doneResolver = null;
+  await waitIdle();
+  return true;
 }
+async function waitIdle() {
+  for (let i = 0; i < 40; i++) { await sleep(250); await queryPrinterStatus(); if (!activity) return; }
+}
+async function motor(cmd, steps) { // 0xA3 feeds, 0xA4 retracts
+  await ctrlChar.writeValueWithoutResponse(makeCommand(cmd, [steps & 255, steps >> 8]));
+  await sleep(500 + steps * (cal ? cal.k : 12) * 8);
+  await waitIdle();
+}
+async function run(fn) {
+  if (isBusy) return;
+  isBusy = true; updateButtons();
+  try { if ((await fn()) !== false) setStatus("Done."); }
+  catch (e) { setStatus(`Print error: ${e.message}`); }
+  finally { isBusy = false; updateButtons(); }
+}
+const printCurrentCanvas = (feed = 0) => run(() => sendJob(canvas, feed));
 
 // Slider readouts & live preview updates
 intensitySlider.addEventListener("input", () => {
@@ -1339,12 +1068,6 @@ printTextBtn.addEventListener("click", async () => {
   await printCurrentCanvas(feed);
 });
 
-printTodoBtn.addEventListener("click", async () => {
-  renderTodoCanvas();
-  const feed = parseInt(document.getElementById("feedInput").value, 10) || 0;
-  await printCurrentCanvas(feed);
-});
-
 printImgBtn.addEventListener("click", async () => {
   if (!loadedImage) return;
   renderImageCanvas();
@@ -1360,16 +1083,256 @@ selfTestBtn.addEventListener("click", async () => {
   await printCurrentCanvas(0);
 });
 
-feedBtn.addEventListener("click", async () => {
+const $ = (id) => document.getElementById(id);
+let activity = 0, doneResolver = null;
+function manual(cmd, dir) {
+  run(async () => {
+    const n = Math.max(1, Math.min(100, +$("stepInput").value || 5));
+    await motor(cmd, n);
+    if (list.p) { if (cal) list.p.pos += dir * Math.round(cal.k * n - cal.c); else list.p.lost = true; save(); }
+  });
+}
+feedBtn.onclick = () => manual(0xA3, 1);
+$("retractBtn").onclick = () => manual(0xA4, -1);
+
+function sheet(h) {
+  const c = document.createElement("canvas"); c.width = PRINTER_WIDTH; c.height = h;
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, h);
+  g.fillStyle = g.strokeStyle = "#000"; g.textBaseline = "top";
+  return [c, g];
+}
+function show(c) { canvas.width = c.width; canvas.height = c.height; ctx.drawImage(c, 0, 0); }
+
+// ---- Saved checklist (cookie, with localStorage as backup for file://) ----
+const blank = () => ({ title: "TO-DO LIST", date: true, items: [], p: null });
+let list = blank(), cal = null;
+function save() {
+  const v = JSON.stringify({ list, cal }), enc = encodeURIComponent(v);
+  document.cookie = enc.length < 3800 ? `mx=${enc};max-age=31536000;SameSite=Lax` : "mx=;max-age=0";
+  try { localStorage.setItem("mx", v); } catch {}
+}
+function load() {
+  try {
+    const c = document.cookie.match(/(?:^|; )mx=([^;]*)/);
+    const v = JSON.parse(c ? decodeURIComponent(c[1]) : localStorage.getItem("mx"));
+    if (v) { list = v.list; cal = v.cal; }
+  } catch {}
+}
+function layout() {
+  const font = "bold 24px sans-serif";
+  const rows = list.items.map((it) => wrapTextLines(it.t, 310, font));
+  const top = list.date ? 84 : 60, boxes = [];
+  let y = top;
+  rows.forEach((r) => { boxes.push(y); y += Math.max(36, r.length * 30) + 14; });
+  const [c, g] = sheet(y + 80);
+  g.textAlign = "center"; g.font = "bold 28px sans-serif"; g.fillText(list.title.toUpperCase(), 192, 10, 370);
+  if (list.date) { g.font = "bold 18px sans-serif"; g.fillText(list.day || new Date().toDateString(), 192, 46); }
+  g.fillRect(12, top - 14, 360, 3);
+  g.textAlign = "left"; g.font = font; g.lineWidth = 3;
+  rows.forEach((r, i) => {
+    g.strokeRect(12, boxes[i], 32, 32);
+    r.forEach((t, j) => g.fillText(t, 58, boxes[i] + 4 + j * 30));
+  });
+  return { c, boxes };
+}
+function tick(g, y) {
+  g.lineWidth = 4; g.lineCap = "round"; g.beginPath();
+  g.moveTo(18, y + 16); g.lineTo(25, y + 24); g.lineTo(38, y + 8); g.stroke();
+}
+function renderList() {
+  const { c, boxes } = layout();
+  list.items.forEach((it, i) => it.d && tick(c.getContext("2d"), boxes[i]));
+  show(c);
+  const box = $("clList"); box.innerHTML = "";
+  list.items.forEach((it, i) => {
+    const row = document.createElement("div"); row.className = `todo-item ${it.d ? "done" : ""}`;
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = it.d; cb.disabled = it.ink;
+    cb.onchange = () => { it.d = cb.checked; save(); renderList(); };
+    const t = document.createElement("span"); t.textContent = it.t + (it.ink ? " (on paper)" : "");
+    row.append(cb, t);
+    if (!list.p) {
+      const x = document.createElement("button"); x.textContent = "✕"; x.className = "secondary small-btn";
+      x.onclick = () => { list.items.splice(i, 1); save(); renderList(); };
+      row.append(x);
+    }
+    box.append(row);
+  });
+  ["clTitle", "clDate", "clNew", "clAdd"].forEach((id) => ($(id).disabled = !!list.p));
+  $("clInfo").textContent = !list.p
+    ? (cal ? "Ready to print." : "Run Calibrate once before saving checks.")
+    : (list.p.lost ? "Paper position is uncertain. Discard and print a fresh list."
+    : "Keep the strip attached. Tick items, then save. Don't tear or pull the paper.");
+  updateButtons();
+}
+window.clButtons = (off) => {
+  $("clPrint").disabled = off || !!list.p || !list.items.length;
+  $("clSave").disabled = off || !cal || !list.p || list.p.lost || !list.items.some((i) => i.d && !i.ink);
+};
+function addItem() {
+  const t = $("clNew").value.trim();
+  if (!t || list.p) return;
+  list.items.push({ t, d: false }); $("clNew").value = ""; save(); renderList();
+}
+$("clAdd").onclick = addItem;
+$("clNew").onkeydown = (e) => e.key === "Enter" && addItem();
+$("clTitle").oninput = () => { list.title = $("clTitle").value; save(); show(layout().c); };
+$("clDate").onchange = () => { list.date = $("clDate").checked; save(); renderList(); };
+$("clDiscard").onclick = () => {
+  if (isBusy || !confirm("Discard this checklist?")) return;
+  list = blank(); $("clTitle").value = list.title; $("clDate").checked = true; save(); renderList();
+};
+$("clPrint").onclick = () => run(async () => {
+  list.day = new Date().toDateString();
+  list.items.forEach((i) => (i.ink = false));
+  const { c, boxes } = layout(); // boxes print empty; ticks are added by Save
+  const ok = await sendJob(c);
+  if (ok) list.p = { pos: Math.max(90, c.height), boxes, lost: false };
+  save(); renderList(); return ok;
+});
+$("clSave").onclick = () => run(async () => {
+  const p = list.p, todo = list.items.map((it, i) => ({ it, y: p.boxes[i] })).filter((o) => o.it.d && !o.it.ink);
+  const need = p.pos - Math.min(...todo.map((o) => o.y));
+  const steps = Math.ceil((Math.max(90, need + 32) + cal.c) / cal.k);
+  const back = Math.round(cal.k * steps - cal.c);
+  const [c, g] = sheet(back); // ends exactly where the paper started
+  todo.forEach((o) => tick(g, o.y - (p.pos - back) + (+$("clNudge").value || 0)));
+  p.lost = true; save(); // stays true if anything below fails
+  await motor(0xA4, steps);
+  p.pos -= back;
+  const ok = await sendJob(c, 0, true);
+  if (ok) { p.pos += back; p.lost = false; todo.forEach((o) => (o.it.ink = true)); }
+  save(); renderList(); return ok;
+});
+
+// ---- Calibration: measures dots moved back for 30 and 15 retract steps ----
+$("clCal").onclick = () => run(async () => {
+  if (list.p) { alert("Discard the printed checklist before calibrating."); return false; }
+  const found = [];
+  for (const steps of [30, 15]) {
+    const [a, ga] = sheet(100); ga.fillRect(0, 88, 180, 5);
+    const [b, gb] = sheet(400); gb.font = "bold 16px sans-serif";
+    for (let d = 12; d < 405; d += 4) {
+      const y = d - 10, big = d % 20 === 0;
+      gb.fillRect(200, y, big ? 60 : 25, big ? 2 : 1);
+      if (big) gb.fillText(d, 270, y - 8);
+    }
+    if (!(await sendJob(a))) return false;
+    await motor(0xA4, steps);
+    if (!(await sendJob(b, 0, true))) return false;
+    const d = parseFloat(prompt("Which ruler number is level with the thick left line? (small ticks are 4 apart, estimate between them)"));
+    if (!(d > 0)) return false;
+    found.push(d);
+  }
+  const k = (found[0] - found[1]) / 15;
+  if (!(k > 0.2)) { alert("Those readings don't work. The first should be larger than the second."); return false; }
+  cal = { k, c: 30 * k - found[0] }; save(); renderList();
+});
+
+// ---- Queue ----
+let queue = [];
+function enqueue(name, src) {
+  const [c, g] = sheet(src.height); g.drawImage(src, 0, 0);
+  queue.push({ name, c }); renderQueue();
+}
+function renderQueue() {
+  $("qList").innerHTML = queue.length ? "" : "Nothing queued.";
+  queue.forEach((q, i) => {
+    const row = document.createElement("div"); row.className = "todo-item";
+    const t = document.createElement("span"); t.textContent = `${i + 1}. ${q.name}`; t.onclick = () => show(q.c);
+    const btn = (label, fn) => { const b = document.createElement("button"); b.textContent = label; b.className = "secondary small-btn"; b.onclick = () => { if (!isBusy) { fn(); renderQueue(); } }; return b; };
+    row.append(t, btn("↑", () => i && queue.splice(i - 1, 0, ...queue.splice(i, 1))), btn("✕", () => queue.splice(i, 1)));
+    $("qList").append(row);
+  });
+}
+$("qText").onclick = () => { renderTextCanvas(); enqueue($("textInput").value.slice(0, 30) || "Text", canvas); };
+$("qImg").onclick = () => { if (!loadedImage) return; renderImageCanvas(); enqueue("Image", canvas); };
+$("qClear").onclick = () => { if (!isBusy) { queue = []; renderQueue(); } };
+$("qPrint").onclick = () => run(async () => {
+  while (queue.length) {
+    if (!(await sendJob(queue[0].c, +$("feedInput").value || 0))) return false;
+    queue.shift(); renderQueue();
+  }
+});
+
+// ---- Drag and drop page ----
+let els = [], sel = null, drag = null;
+function renderPage(clean = false) {
+  previewMode = "page";
+  els.forEach((e) => {
+    if (e.img) e.h = e.w * e.img.height / e.img.width;
+    else { e.lines = wrapTextLines(e.text, e.w, `bold ${e.size}px sans-serif`); e.h = e.lines.length * e.size * 1.25; }
+  });
   canvas.width = PRINTER_WIDTH;
-  canvas.height = 25;
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await printCurrentCanvas(0);
+  canvas.height = Math.ceil(Math.max(clean ? 32 : 400, ...els.map((e) => e.y + e.h + (clean ? 16 : 120))));
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  els.filter((e) => e.img).forEach((e) => ctx.drawImage(e.img, e.x, e.y, e.w, e.h));
+  applyThresholdOrDither($("ditherSelect").value, $("hdCheck").checked, false);
+  ctx.fillStyle = "#000"; ctx.textBaseline = "top"; ctx.textAlign = "left";
+  els.filter((e) => !e.img).forEach((e) => { ctx.font = `bold ${e.size}px sans-serif`; e.lines.forEach((l, i) => ctx.fillText(l, e.x, e.y + i * e.size * 1.25)); });
+  applyThresholdOrDither("none", false, true);
+  if (sel && !clean) {
+    ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 2; ctx.strokeRect(sel.x, sel.y, sel.w, sel.h);
+    ctx.fillStyle = "#3b82f6"; ctx.fillRect(sel.x + sel.w - 14, sel.y + sel.h - 14, 18, 18);
+  }
+  $("previewLabel").textContent = "Page editor";
+}
+function select(e) {
+  sel = e; const text = e && !e.img;
+  $("pgEdit").disabled = !text; $("pgEdit").value = text ? e.text : "";
+  if (text) $("pgSize").value = e.size;
+}
+function point(ev) {
+  const r = canvas.getBoundingClientRect(), s = canvas.width / r.width;
+  return { x: (ev.clientX - r.left) * s, y: (ev.clientY - r.top) * s };
+}
+function addText(x, y) { const e = { x: Math.min(x, 184), y, w: 200, size: +$("pgSize").value || 28, text: "New text" }; els.push(e); select(e); renderPage(); }
+function addImage(file, x = 0, y) {
+  if (!file.type.startsWith("image/")) return;
+  const img = new Image();
+  img.onload = () => { const w = Math.min(384 - x, img.width); const e = { img, x, y: y ?? Math.max(0, ...els.map((o) => o.y + o.h)), w: Math.max(40, w) }; els.push(e); select(e); renderPage(); URL.revokeObjectURL(img.src); };
+  img.src = URL.createObjectURL(file);
+}
+$("pgText").onclick = () => addText(20, Math.max(0, ...els.map((o) => o.y + o.h)) + 8);
+$("pgText").ondragstart = (e) => e.dataTransfer.setData("text/plain", "box");
+$("pgFile").onchange = (e) => { [...e.target.files].forEach((f) => addImage(f)); e.target.value = ""; };
+canvas.ondragover = (e) => previewMode === "page" && e.preventDefault();
+canvas.ondrop = (e) => {
+  if (previewMode !== "page") return;
+  e.preventDefault(); const p = point(e);
+  if (e.dataTransfer.files.length) [...e.dataTransfer.files].forEach((f) => addImage(f, Math.min(p.x, 344), p.y));
+  else addText(p.x, p.y);
+};
+canvas.onpointerdown = (ev) => {
+  if (previewMode !== "page") return;
+  const p = point(ev), hit = (e) => p.x >= e.x && p.x <= e.x + e.w + 8 && p.y >= e.y && p.y <= e.y + e.h + 8;
+  select([...els.filter((e) => e.img), ...els.filter((e) => !e.img)].reverse().find(hit) || null);
+  if (sel) { drag = { dx: p.x - sel.x, dy: p.y - sel.y, size: p.x > sel.x + sel.w - 24 && p.y > sel.y + sel.h - 24 }; canvas.setPointerCapture(ev.pointerId); }
+  renderPage();
+};
+canvas.onpointermove = (ev) => {
+  if (!drag || !sel || previewMode !== "page") return;
+  const p = point(ev);
+  if (drag.size) sel.w = Math.max(40, Math.min(384 - sel.x, p.x - sel.x));
+  else { sel.x = Math.max(0, Math.min(384 - sel.w, p.x - drag.dx)); sel.y = Math.max(0, p.y - drag.dy); }
+  renderPage();
+};
+canvas.onpointerup = canvas.onpointercancel = () => (drag = null);
+$("pgEdit").oninput = () => { if (sel) { sel.text = $("pgEdit").value; renderPage(); } };
+$("pgSize").onchange = () => { if (sel && !sel.img) { sel.size = +$("pgSize").value || 28; renderPage(); } };
+$("pgDel").onclick = () => { els = els.filter((e) => e !== sel); select(null); renderPage(); };
+$("pgQueue").onclick = () => { if (els.length) { renderPage(true); enqueue("Page", canvas); renderPage(); } };
+$("pgPrint").onclick = () => run(async () => {
+  if (!els.length) return false;
+  renderPage(true); const ok = sendJob(canvas, +$("feedInput").value || 0); // snapshots immediately
+  const r = await ok; if (previewMode === "page") renderPage(); return r;
 });
 
 // Initial setup
-renderTodoUI();
+load();
+$("clTitle").value = list.title;
+$("clDate").checked = list.date;
+renderList();
+renderQueue();
 renderTextCanvas();
 </script>
 </body>
