@@ -815,7 +815,7 @@ function addItem() {
   list.items.push({ t, d: false }); $("clNew").value = ""; save(); renderList();
 }
 $("clAdd").onclick = addItem;
-$("clNew").onkeydown = (e) => e.key === "Enter" && addItem();
+$("clNew").onkeydown = (e) => { if (e.key === "Enter") addItem(); };
 $("clTitle").oninput = () => { list.title = $("clTitle").value; save(); show(layout().c); };
 $("clDate").onchange = () => { list.date = $("clDate").checked; save(); renderList(); };
 $("clDiscard").onclick = () => {
