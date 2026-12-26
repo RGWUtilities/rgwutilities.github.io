@@ -6,335 +6,74 @@
   <meta name="theme-color" content="#111827" />
   <title>MXW01 Fun Print Web</title>
   <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #22c55e;
-      --accent-dark: #16a34a;
-      --blue: #3b82f6;
-      --danger: #ef4444;
-      --warn: #f59e0b;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body {
-      margin: 0;
-      padding: 14px;
-      background: var(--bg);
-      color: var(--text);
-      max-width: 540px;
-      margin-inline: auto;
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    h1 { font-size: 1.15rem; margin: 0; }
-    .badges {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .badge {
-      background: #0f172a;
-      border: 1px solid var(--border);
-      padding: 5px 10px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .badge.ok { border-color: #16a34a; color: #86efac; }
-    .badge.warn { border-color: #d97706; color: #fcd34d; }
-    .badge.err { border-color: #dc2626; color: #fca5a5; background: rgba(220, 38, 38, 0.15); }
-    .alert-banner {
-      display: none;
-      background: rgba(239, 68, 68, 0.16);
-      border: 1px solid var(--danger);
-      color: #fecaca;
-      border-radius: 10px;
-      padding: 10px 12px;
-      margin-bottom: 12px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      line-height: 1.4;
-    }
-    .alert-banner.visible { display: block; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      margin-bottom: 12px;
-    }
-    .card-title {
-      font-size: 0.8rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      margin: 0 0 10px 0;
-      font-weight: 700;
-    }
-    .row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    button {
-      border: none;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-size: 0.92rem;
-      font-weight: 600;
-      cursor: pointer;
-      color: white;
-      background: var(--blue);
-      transition: opacity 0.15s;
-    }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.green { background: var(--accent-dark); }
-    button.red { background: var(--danger); }
-    button.secondary { background: #334155; }
-    button.small-btn { padding: 6px 10px; font-size: 0.84rem; }
-    textarea, input[type="text"] {
-      width: 100%;
-      background: #0f172a;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      font-size: 0.96rem;
-    }
-    textarea {
-      min-height: 88px;
-      resize: vertical;
-      margin-bottom: 10px;
-    }
-    label { font-size: 0.88rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-    input[type="number"], select {
-      background: #0f172a;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 8px;
-      font-size: 0.9rem;
-    }
-    input[type="range"] {
-      accent-color: var(--blue);
-      cursor: pointer;
-    }
-    input[type="file"] { font-size: 0.85rem; color: var(--muted); max-width: 100%; }
-    .tabs {
-      display: flex;
-      gap: 6px;
-      margin-bottom: 10px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 8px;
-    }
-    .tab-btn {
-      flex: 1;
-      background: #0f172a;
-      color: var(--muted);
-      border: 1px solid var(--border);
-      padding: 8px 10px;
-      font-size: 0.88rem;
-    }
-    .tab-btn.active {
-      background: var(--blue);
-      color: #ffffff;
-      border-color: var(--blue);
-    }
-    .tab-panel { display: none; }
-    .tab-panel.active { display: block; }
-    .todo-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin: 10px 0;
-    }
-    .todo-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: #0f172a;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 10px;
-    }
-    .todo-item input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: var(--accent-dark);
-      cursor: pointer;
-    }
-    .todo-item span {
-      flex: 1;
-      font-size: 0.95rem;
-      word-break: break-word;
-    }
-    .todo-item.done span {
-      text-decoration: line-through;
-      color: var(--muted);
-    }
-    .preview-box {
-      background: #cbd5e1;
-      border-radius: 8px;
-      padding: 12px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      overflow-x: auto;
-    }
-    canvas {
-      background: white;
-      width: 100%;
-      max-width: 384px;
-      height: auto;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.25);
-      image-rendering: pixelated;
-    }
-    .status {
-      font-size: 0.85rem;
-      color: var(--muted);
-      background: #0f172a;
-      padding: 8px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      margin-top: 8px;
-    }
-    .raw-debug {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.75rem;
-      color: #94a3b8;
-      margin-top: 6px;
-      word-break: break-all;
-    }
+    :root { color-scheme: light dark; --bg:#f2f4f7; --card:#fff; --text:#16181d; --muted:#5b6270; --line:#d5d9e0; --blue:#2459d6; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#14161b; --card:#1f232b; --text:#f1f3f6; --muted:#a0a8b8; --line:#373d49; } }
+    * { box-sizing:border-box; font-family:system-ui,sans-serif; }
+    body { margin:0 auto; max-width:480px; padding:16px; background:var(--bg); color:var(--text); }
+    button, input, select, textarea { font-size:1rem; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:11px 14px; }
+    button { cursor:pointer; font-weight:600; } button:disabled { opacity:.4; cursor:default; }
+    .main { background:var(--blue); border-color:var(--blue); color:#fff; width:100%; margin-top:10px; font-size:1.1rem; padding:15px; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+    .grow { flex:1; min-width:0; } textarea { width:100%; margin-top:10px; }
+    .hint, .status { color:var(--muted); font-size:.9rem; margin:10px 0 0; }
+    .tabs { display:flex; gap:8px; margin:14px 0; } .tab-btn { flex:1; }
+    .tab-btn.active { background:var(--text); color:var(--bg); }
+    .tab-panel { display:none; } .tab-panel.active { display:block; }
+    .todo-list { margin-top:10px; }
+    .todo-item { display:flex; gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+    .todo-item input { width:26px; height:26px; flex:none; } .todo-item span { flex:1; word-break:break-word; }
+    .todo-item.done span { text-decoration:line-through; color:var(--muted); }
+    .alert-banner { display:none; border:2px solid #d33; border-radius:10px; padding:10px; margin-top:10px; } .alert-banner.visible { display:block; }
+    canvas { display:block; width:100%; max-width:384px; margin:16px auto; background:#fff; box-shadow:0 2px 10px #0004; }
+    details { margin-top:20px; } summary { cursor:pointer; font-weight:600; padding:8px 0; }
+    [hidden] { display:none !important; }
   </style>
 </head>
 <body>
-
-  <header>
-    <h1>MXW01 Fun Print</h1>
-    <div class="badges">
-      <div class="badge" id="stateBadge">State: Offline</div>
-      <div class="badge" id="tempBadge">Head: Offline</div>
-      <div class="badge" id="signalBadge">BLE: --</div>
-      <div class="badge" id="batteryBadge">Bat: --%</div>
-    </div>
-  </header>
-
+  <div class="row"><strong class="grow">MXW01 printer</strong><button id="connectBtn">Connect Printer</button></div>
+  <div class="status" id="statusText">Turn the printer on, then press Connect.</div>
   <div class="alert-banner" id="errorBanner"></div>
+  <div class="tabs"><button class="tab-btn active" data-tab="todo">Checklist</button><button class="tab-btn" data-tab="page">Create</button></div>
 
-  <!-- Connection & Self-Test -->
-  <div class="card">
-    <div class="card-title">Bluetooth & Print Darkness</div>
-    <div class="row">
-      <button id="connectBtn" class="green">Connect Printer</button>
-      <button id="selfTestBtn" class="secondary" disabled>Print Self-Test</button>
-      <button id="statusBtn" class="secondary" disabled>Check Status</button>
-      <button id="feedBtn" class="secondary" disabled>Feed</button>
-      <button id="retractBtn" class="secondary" data-p>Retract</button>
-      <label>Steps <input type="number" id="stepInput" value="5" min="1" max="100" style="width:60px"></label>
+  <div class="tab-panel active" id="tab-todo">
+    <div id="clSetup">
+      <div class="row"><input id="clTitle" type="text" class="grow" aria-label="List title"><label><input type="checkbox" id="clDate" checked> Date</label></div>
+      <div class="row"><input id="clNew" type="text" class="grow" placeholder="Add a task"><button id="clAdd">Add</button></div>
     </div>
-    <div class="row" style="margin-top: 10px;">
-      <label>Heat Darkness:
-        <input type="range" id="intensitySlider" min="1" max="100" value="90" style="width:110px;" />
-        <span id="intensityVal" style="color:var(--text);font-weight:700;min-width:28px;">90</span>
-      </label>
-      <label>End Feed: <input type="number" id="feedInput" value="0" min="0" max="150" step="5" style="width:58px;" /> lines</label>
-    </div>
-    <div class="row" style="margin-top: 8px;">
-      <label><input type="checkbox" id="hdCheck" checked /> HD Contrast</label>
-      <label>Pixel Darkness:
-        <input type="range" id="darkShiftSlider" min="-40" max="80" value="35" style="width:105px;" />
-        <span id="darkShiftVal" style="color:var(--text);font-weight:700;min-width:28px;">+35</span>
-      </label>
-    </div>
-    <div class="status" id="statusText">Disconnected. Tap Connect Printer (close phone app first).</div>
-    <div class="raw-debug" id="rawStatusText">Status Frame: --</div>
+    <div class="todo-list" id="clList"></div>
+    <p class="hint" id="clInfo"></p>
+    <button id="clCal" class="main" data-p>Set up retract (only once)</button>
+    <button id="clPrint" class="main">Print checklist</button>
+    <button id="clSave" class="main">Save ticks to paper</button>
+    <button id="clDiscard" class="main" style="background:none;color:var(--text)">Start a new list</button>
   </div>
 
-  <!-- Modes Card: Text / To-Do List / Photo -->
-  <div class="card">
-    <div class="tabs">
-      <button class="tab-btn active" data-tab="text">Text</button>
-      <button class="tab-btn" data-tab="todo">Checklist</button>
-      <button class="tab-btn" data-tab="page">Page</button>
-      <button class="tab-btn" data-tab="image">Photo / Image</button>
+  <div class="tab-panel" id="tab-page">
+    <div class="row"><button id="pgText" class="grow" draggable="true">Add text</button><button class="grow" onclick="pgFile.click()">Add picture</button><input type="file" id="pgFile" accept="image/*" multiple hidden></div>
+    <p class="hint">Drag things around on the paper below. Drag the blue corner to resize.</p>
+    <div id="pgSel" hidden>
+      <textarea id="pgEdit" rows="3" aria-label="Text"></textarea>
+      <div class="row"><label id="pgSizeWrap">Size <input type="number" id="pgSize" value="28" min="14" max="96" style="width:80px"></label><button id="pgDel">Delete</button></div>
     </div>
-
-    <!-- Tab 1: Plain Text -->
-    <div class="tab-panel active" id="tab-text">
-      <div class="row" style="margin-bottom: 8px;">
-        <label>Size: <input type="number" id="fontSizeInput" value="32" min="18" max="72" step="2" style="width:62px;" /></label>
-        <label><input type="checkbox" id="boldCheck" checked /> Bold</label>
-      </div>
-      <textarea id="textInput">Hello from web!
-- Item 1
-- Item 2</textarea>
-      <div class="row">
-        <button id="printTextBtn" disabled>Print Text</button>
-        <button id="qText" class="secondary">Add to queue</button>
-        <button id="previewTextBtn" class="secondary">Preview Text</button>
-        <button id="clearTextBtn" class="secondary">Clear</button>
-      </div>
-    </div>
-
-    <div class="tab-panel" id="tab-todo">
-      <div class="row"><input type="text" id="clTitle" style="flex:1"><label><input type="checkbox" id="clDate" checked> Date</label></div>
-      <div class="row" style="margin-top:8px"><input type="text" id="clNew" placeholder="Add a task, press Enter" style="flex:1"><button id="clAdd" class="secondary">Add</button></div>
-      <div class="todo-list" id="clList"></div>
-      <div class="row"><button id="clPrint">Print checklist</button><button id="clSave" class="green">Save checks to paper</button><button id="clDiscard" class="red">Discard</button></div>
-      <div class="status" id="clInfo"></div>
-      <div class="row" style="margin-top:8px"><button id="clCal" class="secondary small-btn" data-p>Calibrate retract</button><label>Shift ticks (dots) <input type="number" id="clNudge" value="0" style="width:64px"></label></div>
-    </div>
-
-    <div class="tab-panel" id="tab-page">
-      <div class="row"><button id="pgText" class="secondary" draggable="true">+ Text box</button><label class="secondary">+ Image <input type="file" id="pgFile" accept="image/*" multiple></label></div>
-      <p style="color:var(--muted);font-size:.85rem">Drag the text button or image files onto the preview below. Drag items to move them; drag the square corner to resize.</p>
-      <textarea id="pgEdit" placeholder="Select a text box to edit it" disabled></textarea>
-      <div class="row"><label>Size <input type="number" id="pgSize" value="28" min="14" max="96" style="width:62px"></label><button id="pgDel" class="secondary">Delete item</button><button id="pgQueue" class="secondary">Add to queue</button><button id="pgPrint" data-p>Print page</button></div>
-    </div>
-
-    <!-- Tab 3: Image Print -->
-    <div class="tab-panel" id="tab-image">
-      <div class="row" style="margin-bottom: 8px;">
-        <input type="file" id="imageInput" accept="image/*" />
-      </div>
-      <div class="row" style="margin-bottom: 10px;">
-        <label>Dither:
-          <select id="ditherSelect">
-            <option value="floyd" selected>Floyd-Steinberg</option>
-            <option value="none">Threshold (Crisp)</option>
-          </select>
-        </label>
-      </div>
-      <div class="row">
-        <button id="printImgBtn" disabled>Print Image</button>
-        <button id="qImg" class="secondary">Add to queue</button>
-        <button id="previewImgBtn" class="secondary" disabled>Preview Image</button>
-      </div>
-    </div>
+    <button id="pgPrint" class="main" data-p>Print page</button>
+    <div class="row"><button id="pgQueue" class="grow">Add to queue</button></div>
+    <div id="qWrap" hidden><div class="todo-list" id="qList"></div>
+      <div class="row"><button id="qPrint" class="grow" data-p>Print queue</button><button id="qClear">Clear queue</button></div></div>
   </div>
 
-  <div class="card"><div class="card-title">Print queue</div><div id="qList" class="todo-list"></div>
-    <div class="row"><button id="qPrint" data-p>Print queue</button><button id="qClear" class="secondary">Clear queue</button></div></div>
+  <canvas id="previewCanvas" width="384" height="120"></canvas>
 
-  <!-- Live 384px Thermal Preview -->
-  <div class="card">
-    <div class="card-title" id="previewLabel">Live Thermal Preview (384px)</div>
-    <div class="preview-box">
-      <canvas id="previewCanvas" width="384" height="120"></canvas>
-    </div>
-  </div>
+  <details><summary>Settings and paper controls</summary>
+    <div class="row"><button id="feedBtn" class="grow">Feed paper</button><button id="retractBtn" class="grow" data-p>Retract paper</button><label>Steps <input type="number" id="stepInput" value="5" min="1" max="100" style="width:76px"></label></div>
+    <div class="row"><label>Heat <input type="range" id="intensitySlider" min="1" max="100" value="90"> <span id="intensityVal">90</span></label></div>
+    <div class="row"><label>Picture darkness <input type="range" id="darkShiftSlider" min="-40" max="80" value="35"> <span id="darkShiftVal">+35</span></label></div>
+    <div class="row"><label><input type="checkbox" id="hdCheck" checked> Sharper pictures</label><select id="ditherSelect" aria-label="Picture style"><option value="floyd">Shaded</option><option value="none">Black and white</option></select></div>
+    <div class="row"><label>Extra feed after printing <input type="number" id="feedInput" value="0" min="0" max="150" style="width:80px"></label></div>
+    <div class="row"><label>Move ticks down <input type="number" id="clNudge" value="0" style="width:80px"></label></div>
+    <div class="row"><button id="selfTestBtn">Print self-test</button><button id="statusBtn">Check status</button></div>
+    <p class="hint"><span id="stateBadge"></span> · <span id="tempBadge"></span> · <span id="batteryBadge"></span> · <span id="signalBadge"></span></p>
+    <p class="hint" id="rawStatusText"></p>
+  </details>
 
 <script>
 const SERVICE_UUID = "0000ae30-0000-1000-8000-00805f9b34fb";
@@ -378,8 +117,7 @@ let printerHealth = {
   errors: []
 };
 
-let loadedImage = null;
-let previewMode = "text";
+let previewMode = "todo";
 let isBusy = false;
 
 const statusEl = document.getElementById("statusText");
@@ -394,9 +132,6 @@ const connectBtn = document.getElementById("connectBtn");
 const selfTestBtn = document.getElementById("selfTestBtn");
 const statusBtn = document.getElementById("statusBtn");
 const feedBtn = document.getElementById("feedBtn");
-const printTextBtn = document.getElementById("printTextBtn");
-const printImgBtn = document.getElementById("printImgBtn");
-const previewImgBtn = document.getElementById("previewImgBtn");
 const intensitySlider = document.getElementById("intensitySlider");
 const intensityVal = document.getElementById("intensityVal");
 const darkShiftSlider = document.getElementById("darkShiftSlider");
@@ -413,18 +148,14 @@ function updateButtons() {
   const blockedByError = printerHealth.overtemp;
 
   connectBtn.textContent = connected ? "Disconnect" : "Connect Printer";
-  connectBtn.className = connected ? "red" : "green";
-  connectBtn.disabled = isBusy;
+    connectBtn.disabled = isBusy;
 
   selfTestBtn.disabled = !connected || isBusy || blockedByError;
   statusBtn.disabled = !connected || isBusy;
   feedBtn.disabled = !connected || isBusy || blockedByError;
-  printTextBtn.disabled = !connected || isBusy || blockedByError;
   const off = !connected || isBusy || blockedByError;
   document.querySelectorAll("[data-p]").forEach((b) => (b.disabled = off));
   if (window.clButtons) clButtons(off);
-  printImgBtn.disabled = !connected || isBusy || !loadedImage || blockedByError;
-  previewImgBtn.disabled = !loadedImage;
 }
 
 function computeSignalSummary() {
@@ -744,9 +475,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.add("active");
     const tab = btn.dataset.tab;
     document.getElementById(`tab-${tab}`).classList.add("active");
-    if (tab === "text") renderTextCanvas();
-    else if (tab === "todo") renderList();
-    else if (tab === "image" && loadedImage) renderImageCanvas();
+    if (tab === "todo") renderList();
     else if (tab === "page") renderPage();
     previewMode = tab;
     canvas.style.touchAction = tab === "page" ? "none" : "auto";
@@ -775,56 +504,6 @@ function wrapTextLines(text, maxWidth, fontStr) {
     if (current) out.push(current);
   }
   return out;
-}
-
-function renderTextCanvas() {
-  previewMode = "text";
-  const text = document.getElementById("textInput").value || " ";
-  const fontSize = parseInt(document.getElementById("fontSizeInput").value, 10) || 32;
-  const bold = document.getElementById("boldCheck").checked;
-  const padX = 8;
-  const padY = 6;
-  const maxW = PRINTER_WIDTH - padX * 2;
-  const fontStr = `${bold ? "bold " : ""}${fontSize}px sans-serif`;
-
-  const lines = wrapTextLines(text, maxW, fontStr);
-  const lineHeight = Math.round(fontSize * 1.25);
-  canvas.width = PRINTER_WIDTH;
-  canvas.height = Math.max(32, padY * 2 + lines.length * lineHeight);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#000000";
-  ctx.font = fontStr;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-
-  lines.forEach((line, idx) => {
-    ctx.fillText(line, padX, padY + idx * lineHeight);
-  });
-
-  applyThresholdOrDither("none", false, true);
-  document.getElementById("previewLabel").textContent = `Live Preview: Text (${canvas.width}x${canvas.height}px)`;
-}
-
-function renderImageCanvas() {
-  if (!loadedImage) return;
-  previewMode = "image";
-  const scale = PRINTER_WIDTH / loadedImage.width;
-  const newH = Math.max(1, Math.round(loadedImage.height * scale));
-  canvas.width = PRINTER_WIDTH;
-  canvas.height = newH;
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(loadedImage, 0, 0, PRINTER_WIDTH, newH);
-
-  const hd = document.getElementById("hdCheck").checked;
-  const dither = document.getElementById("ditherSelect").value;
-  applyThresholdOrDither(dither, hd, false);
-  document.getElementById("previewLabel").textContent = `Live Preview: Image (${canvas.width}x${canvas.height}px)`;
 }
 
 function renderSelfTestCanvas() {
@@ -889,7 +568,7 @@ function renderSelfTestCanvas() {
   });
 
   applyThresholdOrDither("none", false, true);
-  document.getElementById("previewLabel").textContent = `Live Preview: Self-Test (${canvas.width}x${canvas.height}px)`;
+  
 }
 
 function applyThresholdOrDither(mode, boostContrast = false, isText = false) {
@@ -1020,38 +699,7 @@ intensitySlider.addEventListener("input", () => {
 darkShiftSlider.addEventListener("input", () => {
   const v = parseInt(darkShiftSlider.value, 10) || 0;
   darkShiftVal.textContent = v >= 0 ? `+${v}` : `${v}`;
-  if (previewMode === "image" && loadedImage) renderImageCanvas();
-});
-
-document.getElementById("textInput").addEventListener("input", renderTextCanvas);
-document.getElementById("fontSizeInput").addEventListener("change", renderTextCanvas);
-document.getElementById("boldCheck").addEventListener("change", renderTextCanvas);
-document.getElementById("previewTextBtn").addEventListener("click", renderTextCanvas);
-document.getElementById("clearTextBtn").addEventListener("click", () => {
-  document.getElementById("textInput").value = "";
-  renderTextCanvas();
-});
-
-document.getElementById("hdCheck").addEventListener("change", () => {
-  if (previewMode === "image" && loadedImage) renderImageCanvas();
-});
-document.getElementById("ditherSelect").addEventListener("change", renderImageCanvas);
-document.getElementById("previewImgBtn").addEventListener("click", renderImageCanvas);
-
-document.getElementById("imageInput").addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    const img = new Image();
-    img.onload = () => {
-      loadedImage = img;
-      renderImageCanvas();
-      updateButtons();
-    };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
+  if (previewMode === "page") renderPage();
 });
 
 statusBtn.addEventListener("click", async () => {
@@ -1060,19 +708,6 @@ statusBtn.addEventListener("click", async () => {
   if (printerHealth.errors.length === 0) {
     setStatus(`Status OK (${printerHealth.stateLabel})`);
   }
-});
-
-printTextBtn.addEventListener("click", async () => {
-  renderTextCanvas();
-  const feed = parseInt(document.getElementById("feedInput").value, 10) || 0;
-  await printCurrentCanvas(feed);
-});
-
-printImgBtn.addEventListener("click", async () => {
-  if (!loadedImage) return;
-  renderImageCanvas();
-  const feed = parseInt(document.getElementById("feedInput").value, 10) || 0;
-  await printCurrentCanvas(feed);
 });
 
 selfTestBtn.addEventListener("click", async () => {
@@ -1158,13 +793,19 @@ function renderList() {
     box.append(row);
   });
   ["clTitle", "clDate", "clNew", "clAdd"].forEach((id) => ($(id).disabled = !!list.p));
-  $("clInfo").textContent = !list.p
-    ? (cal ? "Ready to print." : "Run Calibrate once before saving checks.")
-    : (list.p.lost ? "Paper position is uncertain. Discard and print a fresh list."
-    : "Keep the strip attached. Tick items, then save. Don't tear or pull the paper.");
+  $("clInfo").textContent = list.p
+    ? (list.p.lost ? "The paper position is uncertain. Start a new list."
+      : !cal ? "To tick this list on paper, start a new list and run the one-time setup first."
+      : "Tick what you've done, then save. Keep the paper attached. To add tasks, start a new list.")
+    : !list.items.length ? "Add your first task." : "Connect the printer, then print. The boxes print empty.";
   updateButtons();
 }
 window.clButtons = (off) => {
+  $("clSetup").hidden = !!list.p;
+  $("clCal").hidden = !!(cal || list.p);
+  $("clPrint").hidden = !!list.p;
+  $("clSave").hidden = !list.p || !cal || list.p.lost;
+  $("clDiscard").hidden = !list.p && !list.items.length;
   $("clPrint").disabled = off || !!list.p || !list.items.length;
   $("clSave").disabled = off || !cal || !list.p || list.p.lost || !list.items.some((i) => i.d && !i.ink);
 };
@@ -1178,7 +819,7 @@ $("clNew").onkeydown = (e) => e.key === "Enter" && addItem();
 $("clTitle").oninput = () => { list.title = $("clTitle").value; save(); show(layout().c); };
 $("clDate").onchange = () => { list.date = $("clDate").checked; save(); renderList(); };
 $("clDiscard").onclick = () => {
-  if (isBusy || !confirm("Discard this checklist?")) return;
+  if (isBusy || !confirm("Clear this list and start a new one?")) return;
   list = blank(); $("clTitle").value = list.title; $("clDate").checked = true; save(); renderList();
 };
 $("clPrint").onclick = () => run(async () => {
@@ -1206,7 +847,7 @@ $("clSave").onclick = () => run(async () => {
 
 // ---- Calibration: measures dots moved back for 30 and 15 retract steps ----
 $("clCal").onclick = () => run(async () => {
-  if (list.p) { alert("Discard the printed checklist before calibrating."); return false; }
+  if (list.p) { alert("Start a new list before running setup."); return false; }
   const found = [];
   for (const steps of [30, 15]) {
     const [a, ga] = sheet(100); ga.fillRect(0, 88, 180, 5);
@@ -1219,7 +860,7 @@ $("clCal").onclick = () => run(async () => {
     if (!(await sendJob(a))) return false;
     await motor(0xA4, steps);
     if (!(await sendJob(b, 0, true))) return false;
-    const d = parseFloat(prompt("Which ruler number is level with the thick left line? (small ticks are 4 apart, estimate between them)"));
+    const d = parseFloat(prompt("Which number on the right lines up with the thick line on the left?\n\nLong lines are 20, 40, 60 and so on. Each short line between them adds 4."));
     if (!(d > 0)) return false;
     found.push(d);
   }
@@ -1235,7 +876,7 @@ function enqueue(name, src) {
   queue.push({ name, c }); renderQueue();
 }
 function renderQueue() {
-  $("qList").innerHTML = queue.length ? "" : "Nothing queued.";
+  $("qWrap").hidden = !queue.length; $("qList").innerHTML = "";
   queue.forEach((q, i) => {
     const row = document.createElement("div"); row.className = "todo-item";
     const t = document.createElement("span"); t.textContent = `${i + 1}. ${q.name}`; t.onclick = () => show(q.c);
@@ -1244,8 +885,6 @@ function renderQueue() {
     $("qList").append(row);
   });
 }
-$("qText").onclick = () => { renderTextCanvas(); enqueue($("textInput").value.slice(0, 30) || "Text", canvas); };
-$("qImg").onclick = () => { if (!loadedImage) return; renderImageCanvas(); enqueue("Image", canvas); };
 $("qClear").onclick = () => { if (!isBusy) { queue = []; renderQueue(); } };
 $("qPrint").onclick = () => run(async () => {
   while (queue.length) {
@@ -1257,6 +896,7 @@ $("qPrint").onclick = () => run(async () => {
 // ---- Drag and drop page ----
 let els = [], sel = null, drag = null;
 function renderPage(clean = false) {
+  if ($("pgSel")) $("pgSel").hidden = !sel;
   previewMode = "page";
   els.forEach((e) => {
     if (e.img) e.h = e.w * e.img.height / e.img.width;
@@ -1274,11 +914,11 @@ function renderPage(clean = false) {
     ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 2; ctx.strokeRect(sel.x, sel.y, sel.w, sel.h);
     ctx.fillStyle = "#3b82f6"; ctx.fillRect(sel.x + sel.w - 14, sel.y + sel.h - 14, 18, 18);
   }
-  $("previewLabel").textContent = "Page editor";
+  
 }
 function select(e) {
   sel = e; const text = e && !e.img;
-  $("pgEdit").disabled = !text; $("pgEdit").value = text ? e.text : "";
+  $("pgEdit").hidden = $("pgSizeWrap").hidden = !text; $("pgEdit").value = text ? e.text : "";
   if (text) $("pgSize").value = e.size;
 }
 function point(ev) {
@@ -1333,7 +973,6 @@ $("clTitle").value = list.title;
 $("clDate").checked = list.date;
 renderList();
 renderQueue();
-renderTextCanvas();
 </script>
 </body>
 </html>
