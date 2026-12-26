@@ -69,11 +69,12 @@
 
   <div class="tab-panel" id="tab-reuse">
     <div id="ruStart">
-      <p class="hint" id="ruNone">Nothing to reuse yet. Print something in <b>New print</b>, keep the paper attached, then come back here.</p>
+      <p class="hint" id="ruNone">Nothing to reuse yet. Print a checklist or a new print, keep the paper attached, then come back here.</p>
+      <div class="row" id="ruPick"><label>Print over <select id="ruWhat"><option value="list">the checklist</option><option value="last">the last new print</option></select></label></div>
       <button id="ruBlank" class="main">Fill the gaps</button>
-      <p class="hint">Keeps the old print and adds to its empty spaces.</p>
+      <p class="hint">Keeps what's there and adds to its empty spaces.</p>
       <button id="ruBlack" class="main">Black out</button>
-      <p class="hint">Covers the old print in black, with your new text in white.</p>
+      <p class="hint">Covers it in black, with your new text in white.</p>
     </div>
     <div id="ruOn" hidden><p class="hint" id="ruHint"></p><div id="ruSlot"></div><button id="ruPrint" class="main" data-p>Print on the same paper</button><div class="row"><button id="ruStop" class="grow">Back</button></div></div>
   </div>
@@ -85,7 +86,6 @@
     <div class="row"><label>Heat <input type="range" id="intensitySlider" min="1" max="100" value="90"> <span id="intensityVal">90</span></label></div>
     <div class="row"><label>Picture darkness <input type="range" id="darkShiftSlider" min="-40" max="80" value="35"> <span id="darkShiftVal">+35</span></label></div>
     <div class="row"><label><input type="checkbox" id="hdCheck" checked> Sharper pictures</label><select id="ditherSelect" aria-label="Picture style"><option value="floyd">Shaded</option><option value="none">Black and white</option></select></div>
-    <div class="row"><label>Extra feed after printing <input type="number" id="feedInput" value="0" min="0" max="150" style="width:80px"></label></div>
     <div class="row"><label>Move ticks and reprints down <input type="number" id="clNudge" value="0" style="width:80px"></label></div>
     <div class="row"><button id="selfTestBtn">Print self-test</button><button id="statusBtn">Check status</button></div>
     <p class="hint"><span id="stateBadge"></span> · <span id="tempBadge"></span> · <span id="batteryBadge"></span> · <span id="signalBadge"></span></p>
@@ -678,8 +678,8 @@ async function sendJob(src, feedLines = 0, overprint = false) {
   const ack = waitForPrintAck(1500);
   await send(CMD.PRINT_REQUEST, [total & 255, total >> 8, PRINTER_WIDTH_BYTES, 0]);
   if (await ack) { setStatus("The printer refused the job. Check paper and temperature."); return false; }
-  if (!overprint && list.p) { list.p.pos += total; save(); }
-  if (!overprint && last) last.pos += total;
+  if (!overprint && list.p) { list.p.pos += total + autoFeed(); save(); }
+  if (!overprint && last) last.pos += total + autoFeed();
   setStatus(`Printing ${total} lines...`);
   for (let l = 0; l < total; l++) {
     if (printerHealth.paperOut || printerHealth.overtemp) return false;
@@ -692,6 +692,7 @@ async function sendJob(src, feedLines = 0, overprint = false) {
   await waitIdle();
   return true;
 }
+const autoFeed = () => (cal ? Math.max(0, Math.round(cal.c)) : 0);
 async function waitIdle() {
   for (let i = 0; i < 40; i++) { await sleep(250); await queryPrinterStatus(); if (!activity) return; }
 }
@@ -742,8 +743,8 @@ function manual(cmd, dir) {
   run(async () => {
     const n = Math.max(1, Math.min(100, +$("stepInput").value || 5));
     await motor(cmd, n);
-    if (last) { if (cal) last.pos += dir * Math.round(cal.k * n - cal.c); else { last = null; ruShow(); } }
-    if (list.p) { if (cal) list.p.pos += dir * Math.round(cal.k * n - cal.c); else list.p.lost = true; save(); }
+    if (last) { if (cal) last.pos += dir * Math.round(cal.k * n); else { last = null; ruShow(); } }
+    if (list.p) { if (cal) list.p.pos += dir * Math.round(cal.k * n); else list.p.lost = true; save(); }
   });
 }
 feedBtn.onclick = () => manual(0xA3, 1);
@@ -778,7 +779,7 @@ function layout() {
   const top = list.date ? 84 : 60, boxes = [];
   let y = top;
   rows.forEach((r) => { boxes.push(y); y += Math.max(36, r.length * 30) + 14; });
-  const [c, g] = sheet(y + 80);
+  const [c, g] = sheet(y + 12);
   g.textAlign = "center"; g.font = "bold 28px sans-serif"; g.fillText(list.title.toUpperCase(), 192, 10, 370);
   if (list.date) { g.font = "bold 18px sans-serif"; g.fillText(list.day || new Date().toDateString(), 192, 46); }
   g.fillRect(12, top - 14, 360, 3);
@@ -843,6 +844,7 @@ $("clDiscard").onclick = () => {
 };
 $("clPrint").onclick = () => run(async () => {
   list.day = new Date().toDateString();
+  clOver = null;
   list.items.forEach((i) => (i.ink = false));
   const { c, boxes } = layout(); // boxes print empty; ticks are added by Save
   const ok = await sendJob(c);
@@ -908,7 +910,7 @@ function renderQueue() {
 $("qClear").onclick = () => { if (!isBusy) { queue = []; renderQueue(); } };
 $("qPrint").onclick = () => run(async () => {
   while (queue.length) {
-    const feed = +$("feedInput").value || 0;
+    const feed = 0;
     if (!(await sendJob(queue[0].c, feed))) return false;
     remember(queue[0].c, feed);
     queue.shift(); renderQueue();
@@ -916,14 +918,26 @@ $("qPrint").onclick = () => run(async () => {
 });
 
 // ---- Reuse the last print ----
-let last = null, reuse = null, stash = [];
+let last = null, reuse = null, stash = [], tg = null;
+var clOver = null; // extra content printed over the checklist
+function listCanvas() {
+  const { c, boxes } = layout(), g = c.getContext("2d");
+  if (clOver) g.drawImage(clOver, 0, 0);
+  list.items.forEach((it, i) => it.ink && tick(g, boxes[i]));
+  return c;
+}
 function ruShow() {
   $("ruStart").hidden = !!reuse; $("ruOn").hidden = !reuse;
-  $("ruNone").hidden = !!last; $("ruBlank").disabled = $("ruBlack").disabled = !last;
+  const has = { list: !!(list.p && !list.p.lost), last: !!last }, sel = $("ruWhat");
+  [...sel.options].forEach((o) => (o.hidden = o.disabled = !has[o.value]));
+  if (!has[sel.value]) sel.value = has.list ? "list" : "last";
+  const any = has.list || has.last;
+  $("ruNone").hidden = any; $("ruPick").hidden = !any; $("ruBlank").disabled = $("ruBlack").disabled = !any;
 }
 function remember(c, feed) { last = { c, pos: Math.max(90, c.height + feed) }; ruShow(); }
 function reuseBegin(mode) {
   if (!cal) { alert("Run the one-time retract setup on the Checklist screen first."); return; }
+  tg = $("ruWhat").value === "list" ? { c: listCanvas(), pos: list.p.pos, isList: true } : { ...last };
   reuse = mode; stash = els; els = []; select(null); ruShow();
   $("ruSlot").append($("editor")); canvas.hidden = false; canvas.style.touchAction = "none";
   $("ruHint").textContent = mode === "black"
@@ -947,19 +961,27 @@ $("ruBlack").onclick = () => reuseBegin("black");
 $("ruStop").onclick = () => { if (!isBusy) reuseEnd(); };
 $("ruPrint").onclick = () => run(async () => {
   if (reuse === "blank" && !els.length) return false;
-  const steps = Math.ceil((Math.max(90, last.pos + 32) + cal.c) / cal.k);
+  const t = tg, black = reuse === "black";
+  if (black && t.isList && !confirm("Black out the checklist? You won't be able to tick it afterwards.")) return false;
+  const steps = Math.ceil((Math.max(90, t.pos + 32) + cal.c) / cal.k);
   const back = Math.round(cal.k * steps - cal.c);
   select(null); renderPage(true);
   const [c, g] = sheet(back); // ends exactly where the paper started
-  g.drawImage(canvas, 0, back - last.pos + (+$("clNudge").value || 0));
-  const [merged, m] = sheet(last.c.height); m.drawImage(last.c, 0, 0);
+  g.drawImage(canvas, 0, back - t.pos + (+$("clNudge").value || 0));
+  const [merged, m] = sheet(t.c.height); m.drawImage(t.c, 0, 0);
   m.globalCompositeOperation = "multiply"; m.drawImage(canvas, 0, 0);
-  const old = last; last = null; // forgotten if anything fails: position unknown
+  const old = last; last = null; // stays forgotten if anything fails
+  if (list.p) { list.p.lost = true; save(); }
   await motor(0xA4, steps);
-  if (list.p) list.p.pos -= back;
   const ok = await sendJob(c, 0, true);
-  if (ok) { if (list.p) { list.p.pos += back; save(); } last = { c: merged, pos: old.pos }; }
-  else if (list.p) { list.p.lost = true; save(); }
+  if (ok) {
+    if (list.p) list.p.lost = false;
+    last = old;
+    if (!t.isList) last = { c: merged, pos: t.pos };
+    else if (black) { last = { c: merged, pos: t.pos }; list = blank(); $("clTitle").value = list.title; $("clDate").checked = true; }
+    else clOver = merged;
+    save(); renderList();
+  }
   reuseEnd(); return ok;
 });
 
@@ -973,7 +995,7 @@ function renderPage(clean = false) {
     else { e.lines = wrapTextLines(e.text, e.w, `bold ${e.size}px sans-serif`); e.h = e.lines.length * e.size * 1.25; }
   });
   canvas.width = PRINTER_WIDTH;
-  canvas.height = reuse ? last.c.height : Math.ceil(Math.max(clean ? 32 : 400, ...els.map((e) => e.y + e.h + (clean ? 16 : 120))));
+  canvas.height = reuse ? tg.c.height : Math.ceil(Math.max(clean ? 32 : 400, ...els.map((e) => e.y + e.h + (clean ? 16 : 120))));
   if (reuse) els.forEach((e) => (e.y = Math.max(0, Math.min(e.y, canvas.height - e.h))));
   const black = reuse === "black";
   ctx.fillStyle = black ? "#000" : "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -983,7 +1005,7 @@ function renderPage(clean = false) {
   els.filter((e) => !e.img).forEach((e) => { ctx.font = `bold ${e.size}px sans-serif`; e.lines.forEach((l, i) => ctx.fillText(l, e.x, e.y + i * e.size * 1.25)); });
   applyThresholdOrDither("none", false, true);
   if (reuse && !clean) { // preview what the paper will really look like
-    ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = black ? 1 : 0.3; ctx.drawImage(last.c, 0, 0); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = black ? 1 : 0.3; ctx.drawImage(tg.c, 0, 0); ctx.restore();
   }
   if (sel && !clean) {
     ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 2; ctx.strokeRect(sel.x, sel.y, sel.w, sel.h);
@@ -1038,9 +1060,9 @@ $("pgDel").onclick = () => { els = els.filter((e) => e !== sel); select(null); r
 $("pgQueue").onclick = () => { if (els.length) { renderPage(true); enqueue("Page", canvas); renderPage(); } };
 $("pgPrint").onclick = () => run(async () => {
   if (!els.length) return false;
-  renderPage(true); const ok = sendJob(canvas, +$("feedInput").value || 0); // snapshots immediately
+  renderPage(true); const ok = sendJob(canvas, 0); // snapshots immediately
   const [copy, g] = sheet(canvas.height); g.drawImage(canvas, 0, 0);
-  const r = await ok; if (r) remember(copy, +$("feedInput").value || 0); if (previewMode === "page") renderPage(); return r;
+  const r = await ok; if (r) remember(copy, 0); if (previewMode === "page") renderPage(); return r;
 });
 
 // Initial setup
