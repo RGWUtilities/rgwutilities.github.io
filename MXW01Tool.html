@@ -55,6 +55,9 @@
       <textarea id="pgEdit" rows="3" aria-label="Text"></textarea>
       <div class="row"><label id="pgSizeWrap">Size <input type="number" id="pgSize" value="28" min="14" max="96" style="width:80px"></label><button id="pgDel">Delete</button></div>
     </div>
+    <div id="ruStart" hidden><p class="hint">Reuse the paper from your last print (keep it attached):</p>
+      <div class="row"><button id="ruBlank" class="grow">Add to blank space</button><button id="ruBlack" class="grow">Black out</button></div></div>
+    <div id="ruOn" hidden><p class="hint" id="ruHint"></p><button id="ruPrint" class="main" data-p>Print on the same paper</button><div class="row"><button id="ruStop" class="grow">Cancel</button></div></div>
     <button id="pgPrint" class="main" data-p>Print page</button>
     <div class="row"><button id="pgQueue" class="grow">Add to queue</button></div>
     <div id="qWrap" hidden><div class="todo-list" id="qList"></div>
@@ -662,6 +665,7 @@ async function sendJob(src, feedLines = 0, overprint = false) {
   await send(CMD.PRINT_REQUEST, [total & 255, total >> 8, PRINTER_WIDTH_BYTES, 0]);
   if (await ack) { setStatus("The printer refused the job. Check paper and temperature."); return false; }
   if (!overprint && list.p) { list.p.pos += total; save(); }
+  if (!overprint && last) last.pos += total;
   setStatus(`Printing ${total} lines...`);
   for (let l = 0; l < total; l++) {
     if (printerHealth.paperOut || printerHealth.overtemp) return false;
@@ -724,6 +728,7 @@ function manual(cmd, dir) {
   run(async () => {
     const n = Math.max(1, Math.min(100, +$("stepInput").value || 5));
     await motor(cmd, n);
+    if (last) { if (cal) last.pos += dir * Math.round(cal.k * n - cal.c); else { last = null; ruShow(); } }
     if (list.p) { if (cal) list.p.pos += dir * Math.round(cal.k * n - cal.c); else list.p.lost = true; save(); }
   });
 }
@@ -849,6 +854,7 @@ $("clSave").onclick = () => run(async () => {
 $("clCal").onclick = () => run(async () => {
   if (list.p) { alert("Start a new list before running setup."); return false; }
   const found = [];
+  last = null; reuseEnd();
   for (const steps of [30, 15]) {
     const [a, ga] = sheet(100); ga.fillRect(0, 88, 180, 5);
     const [b, gb] = sheet(400); gb.font = "bold 16px sans-serif";
@@ -888,9 +894,48 @@ function renderQueue() {
 $("qClear").onclick = () => { if (!isBusy) { queue = []; renderQueue(); } };
 $("qPrint").onclick = () => run(async () => {
   while (queue.length) {
-    if (!(await sendJob(queue[0].c, +$("feedInput").value || 0))) return false;
+    const feed = +$("feedInput").value || 0;
+    if (!(await sendJob(queue[0].c, feed))) return false;
+    remember(queue[0].c, feed);
     queue.shift(); renderQueue();
   }
+});
+
+// ---- Reuse the last print ----
+let last = null, reuse = null, stash = [];
+function ruShow() {
+  $("ruStart").hidden = !last || !!reuse; $("ruOn").hidden = !reuse;
+  $("pgPrint").hidden = $("pgQueue").hidden = !!reuse;
+}
+function remember(c, feed) { last = { c, pos: Math.max(90, c.height + feed) }; ruShow(); }
+function reuseBegin(mode) {
+  if (!cal) { alert("Run the one-time retract setup on the Checklist screen first."); return; }
+  reuse = mode; stash = els; els = []; select(null); ruShow();
+  $("ruHint").textContent = mode === "black"
+    ? "Add the new text or pictures. Everything else prints black. Old ink still shows inside white areas. Uses lots of battery and heat."
+    : "Add text or pictures in the gaps. The faint part is already on the paper.";
+  renderPage();
+}
+function reuseEnd() { if (reuse) { reuse = null; els = stash; select(null); } ruShow(); }
+$("ruBlank").onclick = () => reuseBegin("blank");
+$("ruBlack").onclick = () => reuseBegin("black");
+$("ruStop").onclick = () => { if (!isBusy) { reuseEnd(); renderPage(); } };
+$("ruPrint").onclick = () => run(async () => {
+  if (reuse === "blank" && !els.length) return false;
+  const steps = Math.ceil((Math.max(90, last.pos + 32) + cal.c) / cal.k);
+  const back = Math.round(cal.k * steps - cal.c);
+  select(null); renderPage(true);
+  const [c, g] = sheet(back); // ends exactly where the paper started
+  g.drawImage(canvas, 0, back - last.pos + (+$("clNudge").value || 0));
+  const [merged, m] = sheet(last.c.height); m.drawImage(last.c, 0, 0);
+  m.globalCompositeOperation = "multiply"; m.drawImage(canvas, 0, 0);
+  const old = last; last = null; // forgotten if anything fails: position unknown
+  await motor(0xA4, steps);
+  if (list.p) list.p.pos -= back;
+  const ok = await sendJob(c, 0, true);
+  if (ok) { if (list.p) { list.p.pos += back; save(); } last = { c: merged, pos: old.pos }; }
+  else if (list.p) { list.p.lost = true; save(); }
+  reuseEnd(); renderPage(); return ok;
 });
 
 // ---- Drag and drop page ----
@@ -903,13 +948,18 @@ function renderPage(clean = false) {
     else { e.lines = wrapTextLines(e.text, e.w, `bold ${e.size}px sans-serif`); e.h = e.lines.length * e.size * 1.25; }
   });
   canvas.width = PRINTER_WIDTH;
-  canvas.height = Math.ceil(Math.max(clean ? 32 : 400, ...els.map((e) => e.y + e.h + (clean ? 16 : 120))));
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  canvas.height = reuse ? last.c.height : Math.ceil(Math.max(clean ? 32 : 400, ...els.map((e) => e.y + e.h + (clean ? 16 : 120))));
+  if (reuse) els.forEach((e) => (e.y = Math.max(0, Math.min(e.y, canvas.height - e.h))));
+  const black = reuse === "black";
+  ctx.fillStyle = black ? "#000" : "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
   els.filter((e) => e.img).forEach((e) => ctx.drawImage(e.img, e.x, e.y, e.w, e.h));
   applyThresholdOrDither($("ditherSelect").value, $("hdCheck").checked, false);
-  ctx.fillStyle = "#000"; ctx.textBaseline = "top"; ctx.textAlign = "left";
+  ctx.fillStyle = black ? "#fff" : "#000"; ctx.textBaseline = "top"; ctx.textAlign = "left";
   els.filter((e) => !e.img).forEach((e) => { ctx.font = `bold ${e.size}px sans-serif`; e.lines.forEach((l, i) => ctx.fillText(l, e.x, e.y + i * e.size * 1.25)); });
   applyThresholdOrDither("none", false, true);
+  if (reuse && !clean) { // preview what the paper will really look like
+    ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = black ? 1 : 0.3; ctx.drawImage(last.c, 0, 0); ctx.restore();
+  }
   if (sel && !clean) {
     ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 2; ctx.strokeRect(sel.x, sel.y, sel.w, sel.h);
     ctx.fillStyle = "#3b82f6"; ctx.fillRect(sel.x + sel.w - 14, sel.y + sel.h - 14, 18, 18);
@@ -964,7 +1014,8 @@ $("pgQueue").onclick = () => { if (els.length) { renderPage(true); enqueue("Page
 $("pgPrint").onclick = () => run(async () => {
   if (!els.length) return false;
   renderPage(true); const ok = sendJob(canvas, +$("feedInput").value || 0); // snapshots immediately
-  const r = await ok; if (previewMode === "page") renderPage(); return r;
+  const [copy, g] = sheet(canvas.height); g.drawImage(canvas, 0, 0);
+  const r = await ok; if (r) remember(copy, +$("feedInput").value || 0); if (previewMode === "page") renderPage(); return r;
 });
 
 // Initial setup
