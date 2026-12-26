@@ -33,35 +33,49 @@
   <div class="row"><strong class="grow">MXW01 printer</strong><button id="connectBtn">Connect Printer</button></div>
   <div class="status" id="statusText">Turn the printer on, then press Connect.</div>
   <div class="alert-banner" id="errorBanner"></div>
-  <div class="tabs"><button class="tab-btn active" data-tab="todo">Checklist</button><button class="tab-btn" data-tab="page">Create</button></div>
+  <div class="tabs"><button class="tab-btn active" data-tab="todo">Checklist</button><button class="tab-btn" data-tab="page">New print</button><button class="tab-btn" data-tab="reuse">Reuse paper</button></div>
 
   <div class="tab-panel active" id="tab-todo">
+    <p class="hint">Print a list with empty boxes. Tick items later and the printer goes back and fills them in.</p>
     <div id="clSetup">
       <div class="row"><input id="clTitle" type="text" class="grow" aria-label="List title"><label><input type="checkbox" id="clDate" checked> Date</label></div>
       <div class="row"><input id="clNew" type="text" class="grow" placeholder="Add a task"><button id="clAdd">Add</button></div>
     </div>
     <div class="todo-list" id="clList"></div>
     <p class="hint" id="clInfo"></p>
-    <button id="clCal" class="main" data-p>Set up retract (only once)</button>
+    <button id="clCal" class="main" data-p>First time only: set up ticking</button>
     <button id="clPrint" class="main">Print checklist</button>
     <button id="clSave" class="main">Save ticks to paper</button>
     <button id="clDiscard" class="main" style="background:none;color:var(--text)">Start a new list</button>
   </div>
 
   <div class="tab-panel" id="tab-page">
-    <div class="row"><button id="pgText" class="grow" draggable="true">Add text</button><button class="grow" onclick="pgFile.click()">Add picture</button><input type="file" id="pgFile" accept="image/*" multiple hidden></div>
-    <p class="hint">Drag things around on the paper below. Drag the blue corner to resize.</p>
-    <div id="pgSel" hidden>
-      <textarea id="pgEdit" rows="3" aria-label="Text"></textarea>
-      <div class="row"><label id="pgSizeWrap">Size <input type="number" id="pgSize" value="28" min="14" max="96" style="width:80px"></label><button id="pgDel">Delete</button></div>
+    <p class="hint">Make a page of text and pictures and print it on fresh paper. Drag items on the preview to move them; drag the blue corner to resize.</p>
+    <div id="editor">
+      <div class="row"><button id="pgText" class="grow" draggable="true">Add text</button><button class="grow" onclick="pgFile.click()">Add picture</button><input type="file" id="pgFile" accept="image/*" multiple hidden></div>
+      <div id="pgSel" hidden>
+        <textarea id="pgEdit" rows="3" aria-label="Text"></textarea>
+        <div class="row"><label id="pgSizeWrap">Size <input type="number" id="pgSize" value="28" min="14" max="96" style="width:80px"></label><button id="pgDel">Delete</button></div>
+      </div>
     </div>
-    <div id="ruStart" hidden><p class="hint">Reuse the paper from your last print (keep it attached):</p>
-      <div class="row"><button id="ruBlank" class="grow">Add to blank space</button><button id="ruBlack" class="grow">Black out</button></div></div>
-    <div id="ruOn" hidden><p class="hint" id="ruHint"></p><button id="ruPrint" class="main" data-p>Print on the same paper</button><div class="row"><button id="ruStop" class="grow">Cancel</button></div></div>
-    <button id="pgPrint" class="main" data-p>Print page</button>
-    <div class="row"><button id="pgQueue" class="grow">Add to queue</button></div>
-    <div id="qWrap" hidden><div class="todo-list" id="qList"></div>
-      <div class="row"><button id="qPrint" class="grow" data-p>Print queue</button><button id="qClear">Clear queue</button></div></div>
+    <button id="pgPrint" class="main" data-p>Print</button>
+    <details><summary>Print several pages in one go</summary>
+      <p class="hint">Save this page to a list, change it, save again, then print them all.</p>
+      <div class="row"><button id="pgQueue" class="grow">Save page to list</button></div>
+      <div id="qWrap" hidden><div class="todo-list" id="qList"></div>
+        <div class="row"><button id="qPrint" class="grow" data-p>Print all</button><button id="qClear">Empty list</button></div></div>
+    </details>
+  </div>
+
+  <div class="tab-panel" id="tab-reuse">
+    <div id="ruStart">
+      <p class="hint" id="ruNone">Nothing to reuse yet. Print something in <b>New print</b>, keep the paper attached, then come back here.</p>
+      <button id="ruBlank" class="main">Fill the gaps</button>
+      <p class="hint">Keeps the old print and adds to its empty spaces.</p>
+      <button id="ruBlack" class="main">Black out</button>
+      <p class="hint">Covers the old print in black, with your new text in white.</p>
+    </div>
+    <div id="ruOn" hidden><p class="hint" id="ruHint"></p><div id="ruSlot"></div><button id="ruPrint" class="main" data-p>Print on the same paper</button><div class="row"><button id="ruStop" class="grow">Back</button></div></div>
   </div>
 
   <canvas id="previewCanvas" width="384" height="120"></canvas>
@@ -72,7 +86,7 @@
     <div class="row"><label>Picture darkness <input type="range" id="darkShiftSlider" min="-40" max="80" value="35"> <span id="darkShiftVal">+35</span></label></div>
     <div class="row"><label><input type="checkbox" id="hdCheck" checked> Sharper pictures</label><select id="ditherSelect" aria-label="Picture style"><option value="floyd">Shaded</option><option value="none">Black and white</option></select></div>
     <div class="row"><label>Extra feed after printing <input type="number" id="feedInput" value="0" min="0" max="150" style="width:80px"></label></div>
-    <div class="row"><label>Move ticks down <input type="number" id="clNudge" value="0" style="width:80px"></label></div>
+    <div class="row"><label>Move ticks and reprints down <input type="number" id="clNudge" value="0" style="width:80px"></label></div>
     <div class="row"><button id="selfTestBtn">Print self-test</button><button id="statusBtn">Check status</button></div>
     <p class="hint"><span id="stateBadge"></span> · <span id="tempBadge"></span> · <span id="batteryBadge"></span> · <span id="signalBadge"></span></p>
     <p class="hint" id="rawStatusText"></p>
@@ -904,22 +918,33 @@ $("qPrint").onclick = () => run(async () => {
 // ---- Reuse the last print ----
 let last = null, reuse = null, stash = [];
 function ruShow() {
-  $("ruStart").hidden = !last || !!reuse; $("ruOn").hidden = !reuse;
-  $("pgPrint").hidden = $("pgQueue").hidden = !!reuse;
+  $("ruStart").hidden = !!reuse; $("ruOn").hidden = !reuse;
+  $("ruNone").hidden = !!last; $("ruBlank").disabled = $("ruBlack").disabled = !last;
 }
 function remember(c, feed) { last = { c, pos: Math.max(90, c.height + feed) }; ruShow(); }
 function reuseBegin(mode) {
   if (!cal) { alert("Run the one-time retract setup on the Checklist screen first."); return; }
   reuse = mode; stash = els; els = []; select(null); ruShow();
+  $("ruSlot").append($("editor")); canvas.hidden = false; canvas.style.touchAction = "none";
   $("ruHint").textContent = mode === "black"
-    ? "Add the new text or pictures. Everything else prints black. Old ink still shows inside white areas. Uses lots of battery and heat."
-    : "Add text or pictures in the gaps. The faint part is already on the paper.";
+    ? "Add text or pictures. Everything else prints black. Old ink may show through white areas."
+    : "Add text or pictures in the empty spaces. Faint parts are already printed.";
   renderPage();
 }
-function reuseEnd() { if (reuse) { reuse = null; els = stash; select(null); } ruShow(); }
+function reuseEnd() {
+  if (reuse) {
+    reuse = null; els = stash; select(null); $("tab-page").insertBefore($("editor"), $("pgPrint"));
+    if ($("tab-reuse").classList.contains("active")) { canvas.hidden = true; previewMode = "reuse"; }
+  }
+  ruShow();
+}
+document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => {
+  reuseEnd(); canvas.hidden = b.dataset.tab === "reuse";
+  if (b.dataset.tab === "page") renderPage();
+}));
 $("ruBlank").onclick = () => reuseBegin("blank");
 $("ruBlack").onclick = () => reuseBegin("black");
-$("ruStop").onclick = () => { if (!isBusy) { reuseEnd(); renderPage(); } };
+$("ruStop").onclick = () => { if (!isBusy) reuseEnd(); };
 $("ruPrint").onclick = () => run(async () => {
   if (reuse === "blank" && !els.length) return false;
   const steps = Math.ceil((Math.max(90, last.pos + 32) + cal.c) / cal.k);
@@ -935,7 +960,7 @@ $("ruPrint").onclick = () => run(async () => {
   const ok = await sendJob(c, 0, true);
   if (ok) { if (list.p) { list.p.pos += back; save(); } last = { c: merged, pos: old.pos }; }
   else if (list.p) { list.p.lost = true; save(); }
-  reuseEnd(); renderPage(); return ok;
+  reuseEnd(); return ok;
 });
 
 // ---- Drag and drop page ----
@@ -1020,6 +1045,7 @@ $("pgPrint").onclick = () => run(async () => {
 
 // Initial setup
 load();
+ruShow();
 $("clTitle").value = list.title;
 $("clDate").checked = list.date;
 renderList();
